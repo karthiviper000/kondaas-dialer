@@ -1,0 +1,40 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build debug APK
+        id: build
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug 2>&1 | tee build.log
+      - name: Publish APK and log to the build-output branch
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          cp build.log /tmp/out/build.log || true
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/out/KondaasDialer.apk || true
+          echo "${{ steps.build.outcome }} ${{ github.sha }} $(date -u +%FT%TZ)" > /tmp/out/STATUS
+          cd /tmp/out
+          git init -q -b build-output
+          git add -A
+          git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "Build ${{ github.sha }}: ${{ steps.build.outcome }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" build-output
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: KondaasDialer-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
