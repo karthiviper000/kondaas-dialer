@@ -41,18 +41,27 @@ class CallPlacer(private val context: Context, private val store: Store) {
             return Result.Dialling("dial-through")
         }
 
-        if (Api.online(context) && cfg.optBoolean("callbackAvailable", true)) {
-            return try {
+        // Always try the switch directly: office Wi-Fi often reaches it even when Android says "no internet".
+        if (cfg.optBoolean("callbackAvailable", true)) {
+            try {
                 Api(store).callback(customer)
                 log(customer, "callback")
-                Result.WillRing("callback")
+                return Result.WillRing("callback")
+            } catch (e: ApiException) {
+                // The switch answered but refused (e.g. Vonage error): show why.
+                return trySms(customer) ?: Result.Failed(e.message ?: "The switch could not place the call")
             } catch (e: Exception) {
-                trySms(customer) ?: Result.Failed(e.message ?: "The switch could not place the call")
+                // Switch not reachable from this network: fall through to offline methods.
+                return trySms(customer) ?: Result.Failed(
+                    "Couldn't reach the switch at ${store.server} (${e.javaClass.simpleName}). " +
+                        "Check the phone is on the office Wi-Fi and the switch is running. " +
+                        "Calling with no internet needs a dial-through or SMS number on the switch."
+                )
             }
         }
 
         return trySms(customer) ?: Result.Failed(
-            "No internet, and no dial-through or SMS number is set up on the switch. Ask your admin."
+            "No dial-through or SMS number is set up on the switch. Ask your admin."
         )
     }
 

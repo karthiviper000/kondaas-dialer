@@ -79,7 +79,7 @@ class MainActivity : AppCompatActivity() {
     private fun refresh() {
         showMode()
         refreshList()
-        if (Api.online(this)) thread {
+        thread {
             try {
                 val b = Api(store).bootstrap()
                 store.saveSession(b.put("token", store.token))
@@ -97,9 +97,8 @@ class MainActivity : AppCompatActivity() {
         val sms = cfg.optString("smsTriggerNumber").takeIf { it.isNotBlank() && it != "null" }
         mode.text = when {
             access != null -> getString(R.string.mode_dial_through)
-            Api.online(this) -> getString(R.string.mode_callback)
             sms != null -> getString(R.string.mode_sms)
-            else -> getString(R.string.mode_none)
+            else -> getString(R.string.mode_callback)
         }
     }
 
