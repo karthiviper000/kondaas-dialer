@@ -7,12 +7,13 @@ import org.json.JSONObject
 import java.time.Instant
 
 /**
- * Places a company call so the customer sees the Vonage number, never the staff SIM.
+ * Places a company call over the phone network so the customer sees the Vonage number, never the staff SIM.
  *
- * In order of preference:
- *  1. Dial-through: the phone calls the office access number over the normal phone network and sends
- *     the customer's number as tones. Needs no internet. Requires DIAL_THROUGH_NUMBER on the switch.
- *  2. Callback over the internet, only if the switch allows it (ALLOW_INTERNET_CALLBACK, off by default).
+ * Dial-through: the phone calls the office access number (from Airtel) and sends the optional PIN and the
+ * customer's number as keypad tones. Vonage recognises the staff mobile and calls the customer from that
+ * staff member's extension, and records the call. No internet is used.
+ *
+ * Pattern placeholders: {customer} and {pin}. Default: ",,{customer}#" (two pauses, number, #).
  */
 class CallPlacer(private val context: Context, private val store: Store) {
 
@@ -22,7 +23,6 @@ class CallPlacer(private val context: Context, private val store: Store) {
         data class Failed(val reason: String) : Result()
     }
 
-    /** Runs on a background thread (callback needs the network). */
     fun place(customerRaw: String): Result {
         val customer = Phone.clean(customerRaw)
         if (!Phone.valid(customer)) return Result.Failed("That doesn't look like a phone number")
@@ -30,16 +30,18 @@ class CallPlacer(private val context: Context, private val store: Store) {
         val access = cfg.optString("dialThroughNumber").takeIf { it.isNotBlank() && it != "null" }
 
         if (access != null) {
-            val template = cfg.optString("dialThroughTemplate", ",,{customer}#")
-            val tail = template.replace("{customer}", customer.filter { it.isDigit() })
-            val uri = Uri.parse("tel:" + Uri.encode(Phone.clean(access) + tail, ",;"))
+            val pin = store.pin
+            val pattern = cfg.optString("dialThroughTemplate").takeIf { it.isNotBlank() && it != "null" }
+                ?: if (pin.isNotEmpty()) ",,{pin}#,{customer}#" else ",,{customer}#"
+            val tones = pattern.replace("{pin}", pin).replace("{customer}", customer.filter { it.isDigit() })
+            val uri = Uri.parse("tel:" + Uri.encode(Phone.clean(access) + tones, ",;"))
             context.startActivity(Intent(Intent.ACTION_CALL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             log(customer, "dial_through")
             return Result.Dialling("dial-through")
         }
 
-        // Internet callback only if the switch allows it (ALLOW_INTERNET_CALLBACK=true).
-        if (cfg.optBoolean("callbackAvailable", false)) {
+        // Internet callback, only for signed-in phones and only if the switch allows it.
+        if (!store.offlineMode && cfg.optBoolean("callbackAvailable", false)) {
             return try {
                 Api(store).callback(customer)
                 log(customer, "callback")
@@ -51,9 +53,7 @@ class CallPlacer(private val context: Context, private val store: Store) {
             }
         }
 
-        return Result.Failed(
-            "The office dial-through number isn't set up yet. Ask your admin (menu → Office number)."
-        )
+        return Result.Failed("No dial-through number is set on this phone yet. Menu → Office numbers, or ask your admin.")
     }
 
     private fun log(customer: String, method: String) {

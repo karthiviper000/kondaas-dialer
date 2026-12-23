@@ -54,7 +54,7 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    /** Staff phone with no internet: only the office numbers are needed; the switch knows staff by their SIM. */
+    /** Staff phone with no internet: only the office dial-through number is needed. */
     private fun offlineSetup(store: Store) {
         fun field(hint: String, value: String, phone: Boolean) = EditText(this).apply {
             this.hint = hint
@@ -64,10 +64,11 @@ class LoginActivity : AppCompatActivity() {
         val cfg = store.config
         val name = field("Your name", store.user.optString("name"), false)
         val dial = field("Office dial-through number", cfg.optString("dialThroughNumber").takeIf { it != "null" } ?: "", true)
+        val pin = field("PIN (only if Airtel gave you one)", store.pin, true)
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 16, 48, 0)
-            addView(name); addView(dial)
+            addView(name); addView(dial); addView(pin)
         }
         AlertDialog.Builder(this)
             .setTitle(R.string.offline_title)
@@ -78,7 +79,7 @@ class LoginActivity : AppCompatActivity() {
                     findViewById<TextView>(R.id.error).text = getString(R.string.offline_need_number)
                     return@setPositiveButton
                 }
-                store.saveOfficeNumbers(name.text.toString(), Phone.clean(dial.text.toString()))
+                store.saveOfficeNumbers(name.text.toString(), Phone.clean(dial.text.toString()), pin.text.toString(), "")
                 startActivity(Intent(this, MainActivity::class.java))
                 finish()
             }

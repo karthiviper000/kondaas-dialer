@@ -99,9 +99,10 @@ class MainActivity : AppCompatActivity() {
         val access = cfg.optString("dialThroughNumber").takeIf { it.isNotBlank() && it != "null" }
         mode.text = when {
             access != null -> getString(R.string.mode_dial_through)
-            cfg.optBoolean("callbackAvailable", false) -> getString(R.string.mode_callback)
+            !store.offlineMode && cfg.optBoolean("callbackAvailable", false) -> getString(R.string.mode_callback)
             else -> getString(R.string.mode_none)
         }
+        findViewById<Spinner>(R.id.status).visibility = if (store.offlineMode) android.view.View.GONE else android.view.View.VISIBLE
     }
 
     private fun refreshList() {
@@ -186,17 +187,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun officeNumbersDialog() {
         val cfg = store.config
-        val dial = EditText(this).apply { hint = "Dial-through number"; inputType = android.text.InputType.TYPE_CLASS_PHONE; setText(cfg.optString("dialThroughNumber").takeIf { it != "null" } ?: "") }
+        val dial = EditText(this).apply { hint = "Office dial-through number"; inputType = android.text.InputType.TYPE_CLASS_PHONE; setText(cfg.optString("dialThroughNumber").takeIf { it != "null" } ?: "") }
+        val pin = EditText(this).apply { hint = "PIN (only if Airtel gave you one)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(store.pin) }
+        val pattern = EditText(this).apply { hint = "Tone pattern (advanced, leave empty)"; setText(cfg.optString("dialThroughTemplate").takeIf { it != "null" } ?: "") }
         val box = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(48, 16, 48, 0)
-            addView(dial)
+            addView(dial); addView(pin); addView(pattern)
         }
-        AlertDialog.Builder(this).setTitle("Office dial-through number").setView(box)
+        AlertDialog.Builder(this).setTitle("Office numbers").setView(box)
             .setPositiveButton("Save") { _, _ ->
                 val c = store.config
                 c.put("dialThroughNumber", Phone.clean(dial.text.toString()).ifEmpty { org.json.JSONObject.NULL })
+                c.put("dialThroughTemplate", pattern.text.toString().trim().ifEmpty { org.json.JSONObject.NULL })
                 store.config = c
+                store.pin = pin.text.toString()
                 showMode()
             }
             .setNegativeButton("Cancel", null).show()
