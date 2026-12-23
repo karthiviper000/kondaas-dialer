@@ -3,8 +3,6 @@ package com.kondaas.dialer
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.telephony.SmsManager
 import org.json.JSONObject
 import java.time.Instant
 
@@ -14,8 +12,7 @@ import java.time.Instant
  * In order of preference:
  *  1. Dial-through: the phone calls the office access number over the normal phone network and sends
  *     the customer's number as tones. Needs no internet. Requires DIAL_THROUGH_NUMBER on the switch.
- *  2. Callback: the switch asks Vonage to ring this phone, then the customer. Needs internet briefly.
- *  3. SMS: the phone texts the switch "CALL <number>"; the switch then does a callback. Needs no internet.
+ *  2. Callback over the internet, only if the switch allows it (ALLOW_INTERNET_CALLBACK, off by default).
  */
 class CallPlacer(private val context: Context, private val store: Store) {
 
@@ -41,9 +38,6 @@ class CallPlacer(private val context: Context, private val store: Store) {
             return Result.Dialling("dial-through")
         }
 
-        // Phone network next: text the office gateway, the switch then rings this phone.
-        trySms(customer)?.let { return it }
-
         // Internet callback only if the switch allows it (ALLOW_INTERNET_CALLBACK=true).
         if (cfg.optBoolean("callbackAvailable", false)) {
             return try {
@@ -58,20 +52,9 @@ class CallPlacer(private val context: Context, private val store: Store) {
         }
 
         return Result.Failed(
-            "Calling over the phone network isn't set up yet: the switch has no dial-through number and no office SMS number. Ask your admin."
+            "The office dial-through number isn't set up yet. Ask your admin (menu → Office number)."
         )
     }
-
-    private fun trySms(customer: String): Result? {
-        val sms = store.config.optString("smsTriggerNumber").takeIf { it.isNotBlank() && it != "null" } ?: return null
-        smsManager().sendTextMessage(Phone.clean(sms), null, "CALL $customer", null, null)
-        log(customer, "sms")
-        return Result.WillRing("SMS")
-    }
-
-    @Suppress("DEPRECATION")
-    private fun smsManager(): SmsManager =
-        if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java) else SmsManager.getDefault()
 
     private fun log(customer: String, method: String) {
         store.addCall(

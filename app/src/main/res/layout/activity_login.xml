@@ -7,7 +7,7 @@
             android:text="@string/app_name" android:textSize="24sp" android:textStyle="bold"
             android:layout_marginBottom="4dp"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="Staff phones: tap Set up without internet. Sign-in with the switch address is only for admins and the office gateway phone."
+            android:text="Staff phones: tap Set up without internet. Sign-in with the switch address is only for admins."
             android:layout_marginBottom="24dp"/>
         <EditText android:id="@+id/server" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:hint="Switch address" android:inputType="textUri"/>

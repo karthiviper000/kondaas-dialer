@@ -20,7 +20,7 @@ class Store(context: Context) {
         get() = JSONObject(p.getString("user", "{}") ?: "{}")
         set(v) = p.edit().putString("user", v.toString()).apply()
 
-    /** dialThroughNumber, dialThroughTemplate, smsTriggerNumber, callbackAvailable */
+    /** dialThroughNumber, dialThroughTemplate, callbackAvailable */
     var config: JSONObject
         get() = JSONObject(p.getString("config", "{}") ?: "{}")
         set(v) = p.edit().putString("config", v.toString()).apply()
@@ -40,20 +40,7 @@ class Store(context: Context) {
         get() = JSONArray(p.getString("recent", "[]") ?: "[]")
         set(v) = p.edit().putString("recent", v.toString()).apply()
 
-    /** Office gateway phone: forwards staff SMS requests to the switch. */
-    var gatewayEnabled: Boolean
-        get() = p.getBoolean("gatewayEnabled", false)
-        set(v) = p.edit().putBoolean("gatewayEnabled", v).apply()
-
-    var gatewaySecret: String
-        get() = p.getString("gatewaySecret", "") ?: ""
-        set(v) = p.edit().putString("gatewaySecret", v.trim()).apply()
-
-    var gatewayCount: Int
-        get() = p.getInt("gatewayCount", 0)
-        set(v) = p.edit().putInt("gatewayCount", v).apply()
-
-    /** Staff phone set up without sign-in: phone network only (SMS / dial-through), never internet. */
+    /** Staff phone set up without sign-in: phone line only (dial-through), never internet. */
     var offlineMode: Boolean
         get() = p.getBoolean("offlineMode", false)
         set(v) = p.edit().putBoolean("offlineMode", v).apply()
@@ -61,10 +48,9 @@ class Store(context: Context) {
     val signedIn get() = (token != null && server.isNotEmpty()) || offlineMode
 
     /** Set the office numbers by hand (offline setup). */
-    fun saveOfficeNumbers(name: String, smsNumber: String, dialThrough: String) {
+    fun saveOfficeNumbers(name: String, dialThrough: String) {
         user = JSONObject().put("name", name.ifBlank { "Staff" }).put("status", user.optString("status", "available"))
         config = JSONObject()
-            .put("smsTriggerNumber", smsNumber.trim().ifEmpty { JSONObject.NULL })
             .put("dialThroughNumber", dialThrough.trim().ifEmpty { JSONObject.NULL })
             .put("dialThroughTemplate", config.optString("dialThroughTemplate", ",,{customer}#"))
             .put("callbackAvailable", false)

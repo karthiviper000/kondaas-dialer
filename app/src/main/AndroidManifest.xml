@@ -3,14 +3,11 @@
 
     <uses-feature android:name="android.hardware.telephony" android:required="true" />
 
+    <!-- Internet is used only by admins signing in; staff calls use the phone line. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Place calls straight to the call screen (no keypad). -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
-    <!-- Ask the switch for a call by SMS when there is no internet and no dial-through number. -->
-    <uses-permission android:name="android.permission.SEND_SMS" />
-    <!-- Office gateway phone only: receive staff "CALL <number>" texts and pass them to the switch. -->
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <!-- Recognise incoming company calls and show the customer's name. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
@@ -35,15 +32,6 @@
         </activity>
 
         <activity android:name=".LoginActivity" android:exported="false" />
-
-        <receiver
-            android:name=".SmsGatewayReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
 
         <receiver android:name=".IncomingCallReceiver" android:exported="true">
             <intent-filter>
