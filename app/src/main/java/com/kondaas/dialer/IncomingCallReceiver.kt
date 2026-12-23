@@ -23,6 +23,15 @@ class IncomingCallReceiver : BroadcastReceiver() {
         val store = Store(context)
         if (!store.signedIn) return
 
+        // The office ringing us back for a call we asked for: say who we'll be connected to.
+        val pending = store.pendingCallback()
+        if (pending != null && Phone.last10(pending) != Phone.last10(number)) {
+            store.clearCallback()
+            val who = store.customerName(pending) ?: pending
+            notify(context, "Answer to call $who", "The customer will see the company number")
+            return
+        }
+
         val name = store.customerName(number)
         val companyNumber = store.user.optString("vonage_number")
         val fromCompany = companyNumber.isNotEmpty() && Phone.last10(companyNumber) == Phone.last10(number)

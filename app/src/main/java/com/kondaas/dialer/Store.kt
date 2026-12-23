@@ -74,6 +74,18 @@ class Store(context: Context) {
         p.edit().remove("token").remove("user").remove("customers").remove("offlineMode").apply()
     }
 
+    /** The customer of the last call request, if made in the last 2 minutes. */
+    fun pendingCallback(): String? {
+        val at = p.getLong("cb_at", 0L)
+        if (System.currentTimeMillis() - at > 120_000) return null
+        return p.getString("cb_customer", null)
+    }
+
+    fun markCallbackRequested(customer: String) =
+        p.edit().putString("cb_customer", customer).putLong("cb_at", System.currentTimeMillis()).apply()
+
+    fun clearCallback() = p.edit().remove("cb_customer").remove("cb_at").apply()
+
     fun customerName(number: String): String? {
         val key = Phone.last10(number)
         if (key.length < 7) return null

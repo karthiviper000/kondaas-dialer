@@ -7,7 +7,8 @@ import org.json.JSONObject
 import java.time.Instant
 
 /**
- * Places a company call over the phone network so the customer sees the Vonage number, never the staff SIM.
+ * Places a company call so the customer sees the company (Vonage) number, never the staff SIM.
+ * Main way: a small request over mobile data; the office switch rings this phone, then the customer.
  *
  * Dial-through: the phone calls the office access number (from Airtel) and sends the optional PIN and the
  * customer's number as keypad tones. Vonage recognises the staff mobile and calls the customer from that
@@ -29,6 +30,22 @@ class CallPlacer(private val context: Context, private val store: Store) {
         val cfg = store.config
         val access = cfg.optString("dialThroughNumber").takeIf { it.isNotBlank() && it != "null" }
 
+        // Main way: ask the office switch over mobile data. It rings this phone, then the customer,
+        // who sees the company number. Only a few bytes of data are used; the call itself is a normal call.
+        if (!store.offlineMode && store.token != null && cfg.optBoolean("callbackAvailable", false)) {
+            try {
+                Api(store).callback(customer)
+                store.markCallbackRequested(customer)
+                log(customer, "callback")
+                return Result.WillRing(store.user.optString("vonage_number").ifEmpty { "the company number" })
+            } catch (e: ApiException) {
+                if (access == null) return Result.Failed(e.message ?: "The office switch could not place the call")
+            } catch (e: Exception) {
+                if (access == null) return Result.Failed("Couldn't reach the office switch. Check mobile data is on.\n(${store.server}, ${e.javaClass.simpleName})")
+            }
+        }
+
+        // Backup: dial-through over the phone line, if the office has one.
         if (access != null) {
             val pin = store.pin
             val pattern = cfg.optString("dialThroughTemplate").takeIf { it.isNotBlank() && it != "null" }
@@ -40,20 +57,7 @@ class CallPlacer(private val context: Context, private val store: Store) {
             return Result.Dialling("dial-through")
         }
 
-        // Internet callback, only for signed-in phones and only if the switch allows it.
-        if (!store.offlineMode && cfg.optBoolean("callbackAvailable", false)) {
-            return try {
-                Api(store).callback(customer)
-                log(customer, "callback")
-                Result.WillRing("callback")
-            } catch (e: ApiException) {
-                Result.Failed(e.message ?: "The switch could not place the call")
-            } catch (e: Exception) {
-                Result.Failed("Couldn't reach the switch at ${store.server} (${e.javaClass.simpleName}).")
-            }
-        }
-
-        return Result.Failed("No dial-through number is set on this phone yet. Menu → Office numbers, or ask your admin.")
+        return Result.Failed("Sign in to the office switch first (Settings → Sign out, then sign in).")
     }
 
     private fun log(customer: String, method: String) {

@@ -63,12 +63,7 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
-        list.setOnItemClickListener { _, _, pos, _ ->
-            val (name, phone) = shown[pos]
-            AlertDialog.Builder(this).setTitle(name.ifEmpty { phone }).setMessage(phone)
-                .setPositiveButton("Call") { _, _ -> call(phone) }
-                .setNegativeButton("Cancel", null).show()
-        }
+        list.setOnItemClickListener { _, _, pos, _ -> call(shown[pos].second) }
         askPermissions()
     }
 
@@ -99,8 +94,8 @@ class MainActivity : AppCompatActivity() {
         val cfg = store.config
         val access = cfg.optString("dialThroughNumber").takeIf { it.isNotBlank() && it != "null" }
         mode.text = when {
-            access != null -> getString(R.string.mode_dial_through)
             !store.offlineMode && cfg.optBoolean("callbackAvailable", false) -> getString(R.string.mode_callback)
+            access != null -> getString(R.string.mode_dial_through)
             else -> getString(R.string.mode_none)
         }
         findViewById<Spinner>(R.id.status).visibility = if (store.offlineMode) android.view.View.GONE else android.view.View.VISIBLE
@@ -131,7 +126,7 @@ class MainActivity : AppCompatActivity() {
         list.adapter = object : ArrayAdapter<Pair<String, String>>(this, android.R.layout.simple_list_item_2, android.R.id.text1, result) {
             override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
                 val v = super.getView(position, convertView, parent)
-                v.findViewById<TextView>(android.R.id.text1).text = result[position].first.ifEmpty { result[position].second }
+                v.findViewById<TextView>(android.R.id.text1).text = "\uD83D\uDCDE  " + result[position].first.ifEmpty { result[position].second }
                 v.findViewById<TextView>(android.R.id.text2).text = result[position].second
                 return v
             }
