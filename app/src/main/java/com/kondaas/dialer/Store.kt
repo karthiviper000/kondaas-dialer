@@ -47,13 +47,19 @@ class Store(context: Context) {
 
     val signedIn get() = (token != null && server.isNotEmpty()) || offlineMode
 
-    /** Set the office numbers by hand (offline setup). */
-    fun saveOfficeNumbers(name: String, dialThrough: String) {
-        user = JSONObject().put("name", name.ifBlank { "Staff" }).put("status", user.optString("status", "available"))
+    /** Dial-through PIN, if Airtel requires one (kept only on this phone). */
+    var pin: String
+        get() = p.getString("pin", "") ?: ""
+        set(v) = p.edit().putString("pin", v.filter { it.isDigit() }).apply()
+
+    /** Set the office dial-through number by hand (setup without internet). */
+    fun saveOfficeNumbers(name: String, dialThrough: String, pin: String, pattern: String) {
+        user = JSONObject().put("name", name.ifBlank { "Staff" })
         config = JSONObject()
             .put("dialThroughNumber", dialThrough.trim().ifEmpty { JSONObject.NULL })
-            .put("dialThroughTemplate", config.optString("dialThroughTemplate", ",,{customer}#"))
+            .put("dialThroughTemplate", pattern.trim().ifEmpty { JSONObject.NULL })
             .put("callbackAvailable", false)
+        this.pin = pin
         offlineMode = true
     }
 
