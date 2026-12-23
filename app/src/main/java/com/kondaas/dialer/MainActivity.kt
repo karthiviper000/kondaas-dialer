@@ -129,11 +129,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun call(raw: String) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            askPermissions()
+            Toast.makeText(this, R.string.need_call_permission, Toast.LENGTH_LONG).show()
+            return
+        }
         thread {
             val r = CallPlacer(this, store).place(raw)
             runOnUiThread {
                 when (r) {
-                    is CallPlacer.Result.Dialling -> Unit // the call screen is already open
+                    is CallPlacer.Result.Dialling -> Toast.makeText(this, getString(R.string.dialling_in), Toast.LENGTH_LONG).show()
                     is CallPlacer.Result.WillRing -> Toast.makeText(this, getString(R.string.will_ring, r.via), Toast.LENGTH_LONG).show()
                     is CallPlacer.Result.Failed -> AlertDialog.Builder(this).setTitle(R.string.call_failed).setMessage(r.reason).setPositiveButton("OK", null).show()
                 }

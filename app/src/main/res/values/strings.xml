@@ -2,7 +2,7 @@
     <string name="app_name">Kondaas Dialer</string>
     <string name="server_hint">Enter the switch address, e.g. http://192.168.1.20:8080</string>
     <string name="mode_dial_through">Calls go through the office line over the phone network. No internet needed.</string>
-    <string name="mode_callback">Tap a customer or type a number. Your phone rings in a few seconds: answer, and the customer is called from the company number.</string>
+    <string name="mode_callback">Tap a customer or type a number. Your phone calls the office line and is connected to the customer, who sees the company number.</string>
     <string name="need_call_permission">Allow the Phone permission so the app can place calls.</string>
     <string name="will_ring">Your phone will ring in a few seconds. Answer it: the customer is then called from %1$s.</string>
     <string name="call_failed">Could not place the call</string>
@@ -14,4 +14,5 @@
     <string name="offline_need_number">Enter the office dial-through number.</string>
     <string name="status_dashboard_only">Your status is set by your team lead in the dashboard.</string>
     <string name="mode_switch_off">The office switch has tap-to-call turned off (ALLOW_INTERNET_CALLBACK). Ask your admin.</string>
+    <string name="dialling_in">Connecting through the office line… the customer will see the company number.</string>
 </resources>

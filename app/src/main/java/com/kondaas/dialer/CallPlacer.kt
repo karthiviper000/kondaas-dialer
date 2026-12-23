@@ -1,12 +1,15 @@
 package com.kondaas.dialer
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import org.json.JSONObject
 import java.time.Instant
 
 /**
- * Asks the office switch for a call. The switch rings this phone, then the customer, who sees the
- * company (Vonage) number. The phone never dials anything itself.
+ * Tap-to-call: tells the office switch which customer (a few bytes of data), then calls the staff
+ * member's company number as a normal phone call. The switch moves that call to the customer, who
+ * sees the company number. The call itself never uses the internet.
  */
 class CallPlacer(private val context: Context, private val store: Store) {
 
@@ -21,10 +24,20 @@ class CallPlacer(private val context: Context, private val store: Store) {
         if (!Phone.valid(customer)) return Result.Failed("That doesn't look like a phone number")
         if (store.token == null) return Result.Failed("Not signed in to the office switch. Settings → Sign out, then sign in.")
         return try {
-            Api(store).callback(customer)
-            store.markCallbackRequested(customer)
-            log(customer, "callback")
-            Result.WillRing(store.user.optString("vonage_number").ifEmpty { "the company number" })
+            val r = Api(store).callback(customer)
+            log(customer, "tap")
+            if (r.optString("mode") == "dialin") {
+                // The switch is waiting: call the company number now; the switch moves this call to the customer.
+                val dial = r.optString("dial")
+                context.startActivity(
+                    Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(dial)))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                Result.Dialling(dial)
+            } else {
+                store.markCallbackRequested(customer)
+                Result.WillRing(store.user.optString("vonage_number").ifEmpty { "the company number" })
+            }
         } catch (e: ApiException) {
             Result.Failed(e.message ?: "The office switch could not place the call")
         } catch (e: Exception) {
