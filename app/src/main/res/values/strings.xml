@@ -3,10 +3,11 @@
     <string name="server_hint">Enter the switch address, e.g. http://192.168.1.20:8080</string>
     <string name="mode_dial_through">Calls go through the office line. Works with no internet.</string>
     <string name="mode_callback">The switch will ring your phone, then the customer (needs office Wi-Fi or internet).</string>
-    <string name="mode_sms">No internet: the app will text the switch, which rings you back.</string>
-    <string name="mode_none">No internet and no offline calling set up. Ask your admin.</string>
+    <string name="mode_sms">Calls use the phone network: the app texts the office, then your phone rings. No internet needed.</string>
+    <string name="mode_none">Calling over the phone network isn\'t set up yet. Ask your admin.</string>
+    <string name="mode_gateway">Office gateway is ON: passing staff call requests to the switch (%1$d so far).</string>
     <string name="need_call_permission">Allow the Phone permission so the app can place calls.</string>
-    <string name="will_ring">Your phone will ring now (%1$s). Answer it to be connected.</string>
+    <string name="will_ring">Request sent by %1$s. Your phone will ring in a few seconds; answer it to be connected.</string>
     <string name="call_failed">Could not place the call</string>
     <string name="status_offline">Couldn\'t reach the switch. Status not changed.</string>
     <string name="sign_out_confirm">Sign out of the dialer on this phone?</string>

@@ -41,27 +41,24 @@ class CallPlacer(private val context: Context, private val store: Store) {
             return Result.Dialling("dial-through")
         }
 
-        // Always try the switch directly: office Wi-Fi often reaches it even when Android says "no internet".
-        if (cfg.optBoolean("callbackAvailable", true)) {
-            try {
+        // Phone network next: text the office gateway, the switch then rings this phone.
+        trySms(customer)?.let { return it }
+
+        // Internet callback only if the switch allows it (ALLOW_INTERNET_CALLBACK=true).
+        if (cfg.optBoolean("callbackAvailable", false)) {
+            return try {
                 Api(store).callback(customer)
                 log(customer, "callback")
-                return Result.WillRing("callback")
+                Result.WillRing("callback")
             } catch (e: ApiException) {
-                // The switch answered but refused (e.g. Vonage error): show why.
-                return trySms(customer) ?: Result.Failed(e.message ?: "The switch could not place the call")
+                Result.Failed(e.message ?: "The switch could not place the call")
             } catch (e: Exception) {
-                // Switch not reachable from this network: fall through to offline methods.
-                return trySms(customer) ?: Result.Failed(
-                    "Couldn't reach the switch at ${store.server} (${e.javaClass.simpleName}). " +
-                        "Check the phone is on the office Wi-Fi and the switch is running. " +
-                        "Calling with no internet needs a dial-through or SMS number on the switch."
-                )
+                Result.Failed("Couldn't reach the switch at ${store.server} (${e.javaClass.simpleName}).")
             }
         }
 
-        return trySms(customer) ?: Result.Failed(
-            "No dial-through or SMS number is set up on the switch. Ask your admin."
+        return Result.Failed(
+            "Calling over the phone network isn't set up yet: the switch has no dial-through number and no office SMS number. Ask your admin."
         )
     }
 

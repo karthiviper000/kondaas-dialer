@@ -96,9 +96,11 @@ class MainActivity : AppCompatActivity() {
         val access = cfg.optString("dialThroughNumber").takeIf { it.isNotBlank() && it != "null" }
         val sms = cfg.optString("smsTriggerNumber").takeIf { it.isNotBlank() && it != "null" }
         mode.text = when {
+            store.gatewayEnabled -> getString(R.string.mode_gateway, store.gatewayCount)
             access != null -> getString(R.string.mode_dial_through)
             sms != null -> getString(R.string.mode_sms)
-            else -> getString(R.string.mode_callback)
+            cfg.optBoolean("callbackAvailable", false) -> getString(R.string.mode_callback)
+            else -> getString(R.string.mode_none)
         }
     }
 
@@ -173,10 +175,38 @@ class MainActivity : AppCompatActivity() {
             Manifest.permission.READ_PHONE_STATE,
             Manifest.permission.READ_CALL_LOG,
             Manifest.permission.SEND_SMS,
+            Manifest.permission.RECEIVE_SMS,
         )
         if (Build.VERSION.SDK_INT >= 33) wanted += Manifest.permission.POST_NOTIFICATIONS
         val missing = wanted.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1)
+    }
+
+    /** Turn this phone into the office SMS gateway (a spare phone with a SIM, on the office Wi-Fi). */
+    private fun gatewayDialog() {
+        val input = EditText(this).apply {
+            hint = "Gateway secret (SMS_WEBHOOK_SECRET)"
+            setText(store.gatewaySecret)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Office gateway mode")
+            .setMessage(
+                "Only on the office phone whose SIM number is set as SMS_TRIGGER_NUMBER on the switch. " +
+                    "Keep it on the office Wi-Fi and on charge. It passes staff \"CALL\" texts to the switch."
+            )
+            .setView(input)
+            .setPositiveButton(if (store.gatewayEnabled) "Save" else "Turn on") { _, _ ->
+                store.gatewaySecret = input.text.toString()
+                store.gatewayEnabled = store.gatewaySecret.isNotEmpty()
+                if (Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS), 2)
+                showMode()
+            }
+            .setNeutralButton("Turn off") { _, _ ->
+                store.gatewayEnabled = false
+                showMode()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun signOut() {
@@ -187,13 +217,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(0, 1, 0, "Refresh")
-        menu.add(0, 2, 1, "Sign out")
+        menu.add(0, 3, 1, "Office gateway mode")
+        menu.add(0, 2, 2, "Sign out")
         return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             1 -> refresh()
+            3 -> gatewayDialog()
             2 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
                 .setPositiveButton("Sign out") { _, _ -> signOut() }.setNegativeButton("Cancel", null).show()
         }

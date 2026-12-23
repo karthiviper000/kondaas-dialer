@@ -40,6 +40,19 @@ class Store(context: Context) {
         get() = JSONArray(p.getString("recent", "[]") ?: "[]")
         set(v) = p.edit().putString("recent", v.toString()).apply()
 
+    /** Office gateway phone: forwards staff SMS requests to the switch. */
+    var gatewayEnabled: Boolean
+        get() = p.getBoolean("gatewayEnabled", false)
+        set(v) = p.edit().putBoolean("gatewayEnabled", v).apply()
+
+    var gatewaySecret: String
+        get() = p.getString("gatewaySecret", "") ?: ""
+        set(v) = p.edit().putString("gatewaySecret", v.trim()).apply()
+
+    var gatewayCount: Int
+        get() = p.getInt("gatewayCount", 0)
+        set(v) = p.edit().putInt("gatewayCount", v).apply()
+
     val signedIn get() = token != null && server.isNotEmpty()
 
     fun saveSession(json: JSONObject) {
