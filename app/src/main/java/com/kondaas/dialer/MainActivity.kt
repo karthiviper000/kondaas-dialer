@@ -178,11 +178,13 @@ class MainActivity : AppCompatActivity() {
 
     /** Visible settings (some phones hide the ⋮ menu). */
     private fun settingsMenu() {
-        val items = arrayOf("Refresh", "Sign out")
+        val items = arrayOf("Refresh", "Connection check", "App network settings", "Sign out")
         AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, which ->
             when (which) {
                 0 -> refresh()
-                1 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
+                1 -> connectionCheck(this, store.server)
+                2 -> openAppSettings(this)
+                3 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
                     .setPositiveButton("Sign out") { _, _ -> signOut() }.setNegativeButton("Cancel", null).show()
             }
         }.show()
@@ -208,4 +210,20 @@ class MainActivity : AppCompatActivity() {
         }
         return true
     }
+}
+
+/** Shows which network the phone uses and whether the switch answers on Wi-Fi and on the default network. */
+fun connectionCheck(a: android.app.Activity, server: String) {
+    val dlg = AlertDialog.Builder(a).setTitle("Connection check").setMessage("Checking…").setPositiveButton("OK", null).show()
+    thread {
+        val text = Net.check(a, server.ifEmpty { "(no address)" })
+        a.runOnUiThread { dlg.setMessage(text) }
+    }
+}
+
+/** Opens this app's system settings page (where OPPO/ColorOS keeps per-app Wi-Fi and data switches). */
+fun openAppSettings(a: android.app.Activity) {
+    a.startActivity(
+        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + a.packageName))
+    )
 }

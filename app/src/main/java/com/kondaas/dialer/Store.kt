@@ -6,6 +6,7 @@ import org.json.JSONObject
 
 /** Everything the app keeps on the phone, so calling works with no internet. */
 class Store(context: Context) {
+    val context: Context = context.applicationContext
     private val p = context.getSharedPreferences("dialer", Context.MODE_PRIVATE)
 
     var server: String

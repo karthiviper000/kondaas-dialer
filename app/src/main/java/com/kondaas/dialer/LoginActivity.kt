@@ -26,7 +26,17 @@ class LoginActivity : AppCompatActivity() {
         server.setText(store.server.ifEmpty { "http://" })
 
         // Version 2: calls are requested from the office switch; the old phone-line-only setup is gone.
-        findViewById<Button>(R.id.offline).visibility = android.view.View.GONE
+        // The old "set up without internet" button now runs the connection check.
+        findViewById<Button>(R.id.offline).apply {
+            text = "Connection check"
+            setOnClickListener {
+                val url = server.text.toString().trim()
+                AlertDialog.Builder(this@LoginActivity).setTitle("Connection check")
+                    .setItems(arrayOf("Test this address", "App network settings")) { _, w ->
+                        if (w == 0) connectionCheck(this@LoginActivity, url) else openAppSettings(this@LoginActivity)
+                    }.show()
+            }
+        }
         store.offlineMode = false
 
         button.setOnClickListener {
@@ -48,7 +58,7 @@ class LoginActivity : AppCompatActivity() {
                     }
                 } catch (e: Exception) {
                     runOnUiThread {
-                        error.text = e.message ?: "Could not reach the switch"
+                        error.text = (e.message ?: "Could not reach the switch") + "\n(${e.javaClass.simpleName}) Tap Connection check for details."
                         button.isEnabled = true
                     }
                 }
