@@ -65,10 +65,11 @@ class LoginActivity : AppCompatActivity() {
         val name = field("Your name", store.user.optString("name"), false)
         val dial = field("Office dial-through number", cfg.optString("dialThroughNumber").takeIf { it != "null" } ?: "", true)
         val pin = field("PIN (only if Airtel gave you one)", store.pin, true)
+        val pattern = field("Tone pattern (leave empty unless told)", cfg.optString("dialThroughTemplate").takeIf { it != "null" } ?: "", false)
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 16, 48, 0)
-            addView(name); addView(dial); addView(pin)
+            addView(name); addView(dial); addView(pin); addView(pattern)
         }
         AlertDialog.Builder(this)
             .setTitle(R.string.offline_title)
@@ -79,7 +80,7 @@ class LoginActivity : AppCompatActivity() {
                     findViewById<TextView>(R.id.error).text = getString(R.string.offline_need_number)
                     return@setPositiveButton
                 }
-                store.saveOfficeNumbers(name.text.toString(), Phone.clean(dial.text.toString()), pin.text.toString(), "")
+                store.saveOfficeNumbers(name.text.toString(), Phone.clean(dial.text.toString()), pin.text.toString(), pattern.text.toString())
                 startActivity(Intent(this, MainActivity::class.java))
                 finish()
             }

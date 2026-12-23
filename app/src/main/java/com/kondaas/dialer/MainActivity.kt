@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.call).setOnClickListener { call(number.text.toString()) }
+        findViewById<Button>(R.id.settings).setOnClickListener { settingsMenu() }
         number.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) = refreshList()
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -205,6 +206,19 @@ class MainActivity : AppCompatActivity() {
                 showMode()
             }
             .setNegativeButton("Cancel", null).show()
+    }
+
+    /** Visible settings (some phones hide the ⋮ menu). */
+    private fun settingsMenu() {
+        val items = arrayOf("Office numbers", "Refresh", "Sign out")
+        AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, which ->
+            when (which) {
+                0 -> officeNumbersDialog()
+                1 -> refresh()
+                2 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
+                    .setPositiveButton("Sign out") { _, _ -> signOut() }.setNegativeButton("Cancel", null).show()
+            }
+        }.show()
     }
 
     private fun signOut() {

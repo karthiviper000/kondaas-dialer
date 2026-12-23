@@ -8,6 +8,8 @@
         <TextView android:id="@+id/who" android:layout_width="0dp" android:layout_weight="1"
             android:layout_height="wrap_content" android:textStyle="bold"/>
         <Spinner android:id="@+id/status" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+        <Button android:id="@+id/settings" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Settings" style="?android:attr/borderlessButtonStyle"/>
     </LinearLayout>
 
     <TextView android:id="@+id/mode" android:layout_width="match_parent" android:layout_height="wrap_content"
