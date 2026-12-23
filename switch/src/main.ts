@@ -1,0 +1,41 @@
+/** Dialer switch: start the database, the switching engine, the recording sync and the web server. */
+import { networkInterfaces } from "node:os";
+import { hashPassword, verifyPassword } from "./auth";
+import { config, envFile } from "./config";
+import { addLog, db } from "./db";
+import { startEngine } from "./engine";
+import { handle } from "./server";
+import { startSync } from "./sync";
+
+console.log(`Dialer switch v2.1 (tap-to-call, dial-in)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
+
+// The admin account always uses ADMIN_USERNAME / ADMIN_PASSWORD from .env (change them there and restart).
+const adminName = config.adminUsername.toLowerCase();
+const existing = db.query("SELECT id, password_hash FROM staff WHERE username = ?").get(adminName) as { id: number; password_hash: string } | null;
+if (!config.adminPassword) {
+  if (!existing) console.error("\nNo admin account yet. Set ADMIN_PASSWORD in .env and start again.");
+} else if (!existing) {
+  db.query("INSERT INTO staff(name, username, password_hash, role) VALUES (?,?,?,'admin')").run(
+    "Administrator",
+    adminName,
+    await hashPassword(config.adminPassword),
+  );
+  addLog("info", `Created admin account "${adminName}"`);
+} else if (!(await verifyPassword(config.adminPassword, existing.password_hash))) {
+  db.query("UPDATE staff SET password_hash = ?, role = 'admin', active = 1 WHERE id = ?").run(await hashPassword(config.adminPassword), existing.id);
+  db.query("DELETE FROM sessions WHERE staff_id = ?").run(existing.id);
+  addLog("info", `Admin password for "${adminName}" updated from .env`);
+}
+console.log(`Admin sign-in: username "${adminName}", password as set in ADMIN_PASSWORD (${config.adminPassword.length} characters)`);
+
+Bun.serve({ port: config.port, hostname: "0.0.0.0", fetch: handle, idleTimeout: 60 });
+const ips = Object.values(networkInterfaces())
+  .flat()
+  .filter((n) => n && n.family === "IPv4" && !n.internal)
+  .map((n) => n!.address);
+console.log(`\nDashboard:  http://localhost:${config.port}`);
+for (const ip of ips) console.log(`Android app server address:  http://${ip}:${config.port}`);
+console.log("");
+
+startEngine();
+startSync();

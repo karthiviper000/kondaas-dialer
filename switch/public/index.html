@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kondaas Call Switch</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2230; --muted:#667085; --line:#e4e7ec; --accent:#1d4ed8; --ok:#067647; --warn:#b54708; --bad:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:2; }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  nav button { border:0; background:none; padding:6px 10px; border-radius:6px; cursor:pointer; color:var(--muted); font:inherit; }
+  nav button.on { background:#eef2ff; color:var(--accent); font-weight:600; }
+  .grow { flex:1; }
+  main { padding:20px; max-width:1300px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 12px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:16px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .tile b { display:block; font-size:22px; }
+  .tile span { color:var(--muted); font-size:12px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--muted); font-weight:600; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; background:#f2f4f7; }
+  .pill.ok { background:#ecfdf3; color:var(--ok); } .pill.warn { background:#fffaeb; color:var(--warn); } .pill.bad { background:#fef3f2; color:var(--bad); }
+  input, select, textarea { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  button.btn { font:inherit; padding:6px 12px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:end; margin-bottom:8px; }
+  .row label { display:flex; flex-direction:column; font-size:12px; color:var(--muted); gap:2px; }
+  .muted { color:var(--muted); } .err { color:var(--bad); }
+  .banner { padding:10px 14px; border-radius:8px; margin-bottom:16px; }
+  .banner.warn { background:#fffaeb; border:1px solid #fedf89; } .banner.ok { background:#ecfdf3; border:1px solid #abefc6; }
+  #login { max-width:340px; margin:12vh auto; }
+  #login input { width:100%; margin-bottom:10px; }
+  .hidden { display:none !important; }
+  dialog { border:1px solid var(--line); border-radius:10px; padding:18px; min-width:420px; }
+  dialog .row label { min-width:180px; }
+  code { background:#f2f4f7; padding:1px 4px; border-radius:4px; font-size:12px; }
+</style>
+</head>
+<body>
+<div id="login" class="card">
+  <h2>Kondaas Call Switch</h2>
+  <input id="lu" placeholder="Username" autocomplete="username">
+  <input id="lp" placeholder="Password" type="password" autocomplete="current-password">
+  <label class="muted" style="display:block;margin:-4px 0 10px"><input type="checkbox" id="ls" style="width:auto;margin:0 6px 0 0">Show password</label>
+  <button class="btn primary" id="lb" style="width:100%">Sign in</button>
+  <p id="le" class="err"></p>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <h1>Call Switch</h1>
+    <nav id="nav"></nav>
+    <span class="grow"></span>
+    <span id="who" class="muted"></span>
+    <button class="btn" id="logout">Sign out</button>
+  </header>
+  <main id="view"></main>
+</div>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let token = sessionStorage.getItem("t"), me = null, tab = "live", timer = null, staffCache = [];
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== "/api/login") { signOut(); throw new Error("Signed out"); }
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+const t = (iso) => iso ? new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+const dur = (s) => s == null ? "" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const pill = (txt, kind) => `<span class="pill ${kind || ""}">${esc(txt)}</span>`;
+const statusPill = (s) => pill(s, { available: "ok", busy: "warn", on_leave: "", offline: "bad", answered: "ok", missed: "bad", in_progress: "warn" }[s]);
+
+$("#lb").onclick = async () => {
+  try {
+    const r = await api("/api/login", { method: "POST", body: { username: $("#lu").value, password: $("#lp").value } });
+    token = r.token; sessionStorage.setItem("t", token); $("#le").textContent = ""; start();
+  } catch (e) { $("#le").textContent = $("#lp").value ? e.message : "Type your password first"; }
+};
+$("#ls").addEventListener("change", (e) => { $("#lp").type = e.target.checked ? "text" : "password"; });
+$("#lp").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#lb").click(); });
+$("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); signOut(); };
+function signOut() { token = null; sessionStorage.removeItem("t"); $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
+
+const TABS = [["live", "Live"], ["staff", "Staff"], ["rules", "Switching rules"], ["calls", "Calls"], ["missed", "Missed"], ["recordings", "Recordings"], ["log", "Switch log"], ["setup", "Setup"]];
+async function start() {
+  try { me = (await api("/api/me")).user; } catch { return; }
+  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
+  $("#who").textContent = `${me.name} (${me.role})`;
+  $("#nav").innerHTML = TABS.filter(([k]) => me.role === "admin" || !["log", "setup"].includes(k)).map(([k, l]) => `<button data-t="${k}">${l}</button>`).join("");
+  $("#nav").onclick = (e) => { if (e.target.dataset.t) { tab = e.target.dataset.t; render(); } };
+  render();
+}
+
+async function render() {
+  clearInterval(timer);
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.t === tab));
+  const v = $("#view");
+  try { await VIEWS[tab](v); } catch (e) { v.innerHTML = `<div class="banner warn">${esc(e.message)}</div>`; }
+}
+
+const VIEWS = {
+  async live(v) {
+    const draw = async () => {
+      const [st, live, staff] = await Promise.all([api("/api/status"), api("/api/live"), api("/api/staff")]);
+      staffCache = staff;
+      const sw = st.switching;
+      const today = st.today || {};
+      v.innerHTML = `
+        ${!st.vonageConfigured ? `<div class="banner warn">Vonage settings are missing in .env. The switch can't see calls.</div>` : ""}
+        ${st.vonageConfigured && !sw.enabled ? `<div class="banner warn"><b>Dry run.</b> The switch is watching calls and logging what it would do, but not redirecting any. Set <code>SWITCH_ENABLED=true</code> in .env and restart to go live.</div>` : ""}
+        ${sw.lastError ? `<div class="banner warn">Last Vonage error: ${esc(sw.lastError)}</div>` : ""}
+        <div class="tiles">
+          <div class="tile"><b>${live.calls.length}</b><span>calls on the account now</span></div>
+          <div class="tile"><b>${today.total || 0}</b><span>calls today (logged here)</span></div>
+          <div class="tile"><b>${today.answered || 0}</b><span>answered today</span></div>
+          <div class="tile"><b>${today.missed || 0}</b><span>missed today</span></div>
+          <div class="tile"><b>${staff.filter((s) => s.active && s.status === "available").length}/${staff.filter((s) => s.active && s.role !== "admin").length}</b><span>staff available</span></div>
+        </div>
+        <div class="card"><h2>Being switched now</h2>${live.switching.length ? `<table><tr><th>Rule</th><th>Customer</th><th>Tried</th><th>Ringing</th><th>State</th></tr>${live.switching.map((x) => `<tr><td>${esc(x.ruleName)}</td><td>${esc(x.customer)}</td><td>${x.tried.map((id) => esc(staff.find((s) => s.id === id)?.name || id)).join(" → ")}</td><td>${esc(staff.find((s) => s.id === x.current)?.name || "")}</td><td>${x.answered ? pill("answered", "ok") : x.done ? pill("handed to fallback") : pill("ringing", "warn")}</td></tr>`).join("")}</table>` : `<p class="muted">No incoming calls on switched numbers right now.</p>`}</div>
+        <div class="card"><h2>All live calls on the Vonage account</h2>${live.calls.length ? `<table><tr><th>Direction</th><th>Status</th><th>From</th><th>To</th></tr>${live.calls.map((c) => `<tr><td>${esc(c.direction)}</td><td>${esc(c.status)}</td><td>${esc(c.from_number)} <span class="muted">${esc(c.from_name || "")}</span></td><td>${esc(c.to_number)} <span class="muted">${esc(c.to_name || "")}</span></td></tr>`).join("")}</table>` : `<p class="muted">No calls right now.</p>`}
+        <p class="muted">Updated ${t(sw.lastPollAt)} · refreshes every 2 seconds</p></div>`;
+    };
+    await draw();
+    timer = setInterval(() => draw().catch(() => {}), 2000);
+  },
+
+  async staff(v) {
+    const staff = await api("/api/staff");
+    staffCache = staff;
+    v.innerHTML = `<div class="card"><div class="row"><h2 class="grow" style="margin:0">Staff</h2>${me.role === "admin" ? `<button class="btn primary" id="add">Add staff</button>` : ""}</div>
+      <table><tr><th>Name</th><th>Username</th><th>Role</th><th>Team</th><th>Extension</th><th>Vonage number</th><th>Personal SIM</th><th>Status</th><th></th></tr>
+      ${staff.map((s) => `<tr class="${s.active ? "" : "muted"}"><td>${esc(s.name)}</td><td>${esc(s.username)}</td><td>${esc(s.role)}</td><td>${esc(s.team)}</td><td>${esc(s.extension)}</td><td>${esc(s.vonage_number)}</td><td>${esc(s.mobile)}</td>
+        <td><select data-st="${s.id}">${["available", "busy", "on_leave", "offline"].map((o) => `<option ${o === s.status ? "selected" : ""}>${o}</option>`).join("")}</select></td>
+        <td>${me.role === "admin" ? `<button class="btn" data-ed="${s.id}">Edit</button>` : ""}</td></tr>`).join("")}</table></div>`;
+    v.querySelectorAll("[data-st]").forEach((sel) => sel.onchange = async () => { await api(`/api/staff/${sel.dataset.st}`, { method: "PUT", body: { status: sel.value } }).catch((e) => alert(e.message)); });
+    v.querySelectorAll("[data-ed]").forEach((b) => b.onclick = () => staffForm(staff.find((s) => s.id == b.dataset.ed)));
+    const add = $("#add", v); if (add) add.onclick = () => staffForm(null);
+  },
+
+  async rules(v) {
+    const [rules, staff] = await Promise.all([api("/api/rules"), api("/api/staff")]);
+    staffCache = staff;
+    v.innerHTML = `<div class="card"><div class="row"><h2 class="grow" style="margin:0">Switching rules</h2>${me.role === "admin" ? `<button class="btn primary" id="add">Add rule</button>` : ""}</div>
+      <p class="muted">Only calls to numbers listed here are switched by this server. Every other number keeps its normal Vonage routing.</p>
+      <table><tr><th>Name</th><th>Company number</th><th>Strategy</th><th>Team</th><th>Ring (s)</th><th>Tries</th><th>Fallback</th><th>Hours</th><th>On</th><th></th></tr>
+      ${rules.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.match_number)}</td><td>${esc(r.strategy)}${r.owner_staff_id ? ` (${esc(staff.find((s) => s.id === r.owner_staff_id)?.name)})` : ""}</td><td>${esc(r.team || "everyone")}</td><td>${r.ring_seconds}</td><td>${r.max_attempts}</td><td>${esc(r.fallback_type)} ${esc(r.fallback_target || "")}</td><td>${r.office_hours ? "set" : "always"}</td><td>${r.enabled ? pill("on", "ok") : pill("off")}</td>
+        <td>${me.role === "admin" ? `<button class="btn" data-ed="${r.id}">Edit</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="10" class="muted">No rules yet. Add one to start switching a number.</td></tr>`}</table></div>`;
+    v.querySelectorAll("[data-ed]").forEach((b) => b.onclick = () => ruleForm(rules.find((r) => r.id == b.dataset.ed)));
+    const add = $("#add", v); if (add) add.onclick = () => ruleForm(null);
+  },
+
+  async calls(v) {
+    const calls = await api("/api/calls?days=7");
+    v.innerHTML = `<div class="card"><h2>Calls, last 7 days (${calls.length})</h2>
+      <table><tr><th>When</th><th>Direction</th><th>Customer</th><th>Staff</th><th>Result</th><th>Duration</th><th>How</th><th>Recording</th></tr>
+      ${calls.map((c) => `<tr><td>${t(c.started_at)}</td><td>${esc(c.direction)}</td><td>${esc(c.customer_name || "")} ${esc(c.customer_number)}</td><td>${esc(c.staff_name)}</td><td>${statusPill(c.result)}</td><td>${dur(c.duration_s)}</td><td class="muted">${esc(c.source)}</td><td>${c.recording_id ? `<audio controls preload="none" src="/api/recordings/${c.recording_id}/audio?token=${token}"></audio>` : ""}</td></tr>`).join("")}</table></div>`;
+  },
+
+  async missed(v) {
+    const rows = await api("/api/missed");
+    v.innerHTML = `<div class="card"><h2>Missed calls not yet returned</h2>
+      ${rows.length ? `<table><tr><th>When</th><th>Customer</th><th>Last tried</th></tr>${rows.map((c) => `<tr><td>${t(c.started_at)}</td><td>${esc(c.customer_number)}</td><td>${esc(c.staff_name)}</td></tr>`).join("")}</table>` : `<p class="muted">None. Every missed call has been called back.</p>`}</div>`;
+  },
+
+  async recordings(v) {
+    const draw = async (q = "") => {
+      const rows = await api("/api/recordings" + (q ? "?q=" + encodeURIComponent(q) : ""));
+      $("#rt", v).innerHTML = `<tr><th>When</th><th>Direction</th><th>From</th><th>To</th><th>Staff</th><th>Length</th><th>Play</th><th>SharePoint</th></tr>${rows.map((r) => `<tr><td>${t(r.started_at)}</td><td>${esc(r.direction)}</td><td>${esc(r.caller)}</td><td>${esc(r.dialled)}</td><td>${esc(r.staff_name)}</td><td>${dur(r.duration_s)}</td><td><audio controls preload="none" src="/api/recordings/${r.id}/audio?token=${token}"></audio></td><td>${r.sharepoint_url ? `<a href="${esc(r.sharepoint_url)}" target="_blank">open</a>` : r.last_error ? pill("error", "bad") : ""}</td></tr>`).join("")}`;
+    };
+    v.innerHTML = `<div class="card"><div class="row"><h2 class="grow" style="margin:0">Recordings</h2><input id="q" placeholder="Search number"><button class="btn" id="go">Search</button></div><table id="rt"></table><p class="muted">Every play is written to the audit log.</p></div>`;
+    $("#go", v).onclick = () => draw($("#q", v).value);
+    await draw();
+  },
+
+  async log(v) {
+    const rows = await api("/api/log");
+    v.innerHTML = `<div class="card"><h2>Switch and audit log</h2><table><tr><th>When</th><th>Type</th><th>Who</th><th>What</th></tr>${rows.map((r) => `<tr><td>${t(r.at + "Z")}</td><td>${pill(r.level, { error: "bad", warn: "warn", switch: "ok" }[r.level])}</td><td>${esc(r.actor)}</td><td>${esc(r.message)}</td></tr>`).join("")}</table></div>`;
+  },
+
+  async setup(v) {
+    const st = await api("/api/status");
+    const yes = (b) => b ? pill("yes", "ok") : pill("no", "bad");
+    v.innerHTML = `<div class="card"><h2>Setup</h2><table>
+      <tr><td>Settings file</td><td>${esc(st.envFile || "not found")}</td></tr>
+      <tr><td>Vonage connected</td><td>${yes(st.vonageConfigured && !st.switching.lastError)}</td></tr>
+      <tr><td>Switching live</td><td>${st.switching.enabled ? pill("live", "ok") : pill("dry run", "warn")} <span class="muted">SWITCH_ENABLED in .env</span></td></tr>
+      <tr><td>Dial-through number (calls with no internet)</td><td>${esc(st.outbound.dialThroughNumber || "not set (DIAL_THROUGH_NUMBER, from Airtel)")}</td></tr>
+      <tr><td>SharePoint upload</td><td>${yes(st.sync.sharepoint)}</td></tr>
+      <tr><td>Zoho CRM logging</td><td>${yes(st.sync.zoho)}</td></tr>
+      <tr><td>Last recording sync</td><td>${t(st.sync.lastRunAt)} ${st.sync.lastError ? `<span class="err">${esc(st.sync.lastError)}</span>` : ""}</td></tr>
+    </table></div>
+    <div class="card"><h2>Vonage extensions</h2><p class="muted">Use these to fill in staff extensions and Vonage numbers.</p><button class="btn" id="ld">Load from Vonage</button><table id="ex"></table></div>`;
+    $("#ld", v).onclick = async () => {
+      const ex = await api("/api/vonage/extensions").catch((e) => (alert(e.message), []));
+      $("#ex", v).innerHTML = `<tr><th>Extension</th><th>Name</th><th>Login</th><th>Number</th></tr>${ex.map((x) => `<tr><td>${esc(x.extension)}</td><td>${esc(x.name)}</td><td>${esc(x.login)}</td><td>${esc(x.number)}</td></tr>`).join("")}`;
+    };
+  },
+};
+
+function openForm(title, fields, onSave) {
+  const f = $("#dlgForm");
+  f.innerHTML = `<h2>${esc(title)}</h2>${fields.map((x) => `<div class="row"><label>${esc(x.label)}${x.type === "select"
+    ? `<select name="${x.name}">${x.options.map(([val, lab]) => `<option value="${esc(val)}" ${String(val) === String(x.value ?? "") ? "selected" : ""}>${esc(lab)}</option>`).join("")}</select>`
+    : x.type === "textarea" ? `<textarea name="${x.name}" rows="3" placeholder="${esc(x.placeholder || "")}">${esc(x.value ?? "")}</textarea>`
+    : `<input name="${x.name}" type="${x.type || "text"}" value="${esc(x.value ?? "")}" placeholder="${esc(x.placeholder || "")}">`}</label>${x.help ? `<span class="muted">${esc(x.help)}</span>` : ""}</div>`).join("")}
+    <p class="err" id="fe"></p><div class="row"><button class="btn primary" value="save">Save</button><button class="btn" value="cancel" formnovalidate>Cancel</button></div>`;
+  $("#dlg").showModal();
+  f.onsubmit = async (e) => {
+    if (e.submitter?.value !== "save") return;
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(f));
+    try { await onSave(data); $("#dlg").close(); render(); } catch (err) { $("#fe").textContent = err.message; }
+  };
+}
+
+function staffForm(s) {
+  openForm(s ? `Edit ${s.name}` : "Add staff", [
+    { name: "name", label: "Name", value: s?.name },
+    ...(s ? [] : [{ name: "username", label: "Username (for the app)" }]),
+    { name: "password", label: s ? "New password (leave empty to keep)" : "Password", type: "password" },
+    { name: "role", label: "Role", type: "select", value: s?.role || "staff", options: [["staff", "Staff (app only)"], ["lead", "Team lead"], ["admin", "Admin"]] },
+    { name: "team", label: "Team", value: s?.team },
+    { name: "extension", label: "Vonage extension", value: s?.extension, placeholder: "464" },
+    { name: "vonage_number", label: "Vonage number (what customers see)", value: s?.vonage_number, placeholder: "0892587 1393" },
+    { name: "mobile", label: "Personal SIM (calls are sent here)", value: s?.mobile, placeholder: "92458 05131" },
+    ...(s ? [{ name: "active", label: "Active", type: "select", value: s.active, options: [[1, "Active"], [0, "Left / disabled"]] }] : []),
+  ], async (d) => {
+    if (!d.password) delete d.password;
+    if (s) await api(`/api/staff/${s.id}`, { method: "PUT", body: d });
+    else await api("/api/staff", { method: "POST", body: d });
+  });
+}
+
+function ruleForm(r) {
+  const staffOpts = [["", "—"], ...staffCache.filter((s) => s.active).map((s) => [s.id, s.name])];
+  openForm(r ? `Edit ${r.name}` : "Add switching rule", [
+    { name: "name", label: "Name", value: r?.name, placeholder: "Yazhini direct line" },
+    { name: "match_number", label: "Company number to switch", value: r?.match_number, placeholder: "0892587 1393" },
+    { name: "strategy", label: "Who gets the call", type: "select", value: r?.strategy || "in_turn", options: [["in_turn", "In turn (round robin)"], ["least_busy", "Least busy today"], ["sticky_then_in_turn", "Last person this customer spoke to, else in turn"], ["owner_first", "Number's owner first, else in turn"]] },
+    { name: "owner_staff_id", label: "Owner (for owner first)", type: "select", value: r?.owner_staff_id ?? "", options: staffOpts },
+    { name: "team", label: "Only this team (empty = everyone)", value: r?.team },
+    { name: "ring_seconds", label: "Seconds before trying the next person", type: "number", value: r?.ring_seconds ?? 20 },
+    { name: "max_attempts", label: "People to try before fallback", type: "number", value: r?.max_attempts ?? 3 },
+    { name: "fallback_type", label: "Fallback", type: "select", value: r?.fallback_type || "none", options: [["none", "None (leave the call)"], ["extension", "A Vonage extension (e.g. IVR, voicemail)"], ["pstn", "A phone number"]] },
+    { name: "fallback_target", label: "Fallback extension or number", value: r?.fallback_target },
+    { name: "office_hours", label: "Office hours (empty = always)", type: "textarea", value: r?.office_hours, placeholder: '{"mon":["09:30","18:30"],"tue":["09:30","18:30"],"sun":null}' },
+    { name: "enabled", label: "Enabled", type: "select", value: r?.enabled ?? 1, options: [[1, "On"], [0, "Off"]] },
+  ], async (d) => {
+    for (const k of ["ring_seconds", "max_attempts", "enabled"]) d[k] = Number(d[k]);
+    d.owner_staff_id = d.owner_staff_id ? Number(d.owner_staff_id) : null;
+    if (r) await api(`/api/rules/${r.id}`, { method: "PUT", body: d });
+    else await api("/api/rules", { method: "POST", body: d });
+  });
+}
+
+if (token) start();
+</script>
+</body>
+</html>
