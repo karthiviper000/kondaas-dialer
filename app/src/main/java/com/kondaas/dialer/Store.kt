@@ -45,7 +45,7 @@ class Store(context: Context) {
         get() = p.getBoolean("offlineMode", false)
         set(v) = p.edit().putBoolean("offlineMode", v).apply()
 
-    val signedIn get() = (token != null && server.isNotEmpty()) || offlineMode
+    val signedIn get() = token != null && server.isNotEmpty()
 
     /** Dial-through PIN, if Airtel requires one (kept only on this phone). */
     var pin: String

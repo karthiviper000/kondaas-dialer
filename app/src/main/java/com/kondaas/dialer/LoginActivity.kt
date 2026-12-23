@@ -25,7 +25,9 @@ class LoginActivity : AppCompatActivity() {
         val button = findViewById<Button>(R.id.signIn)
         server.setText(store.server.ifEmpty { "http://" })
 
-        findViewById<Button>(R.id.offline).setOnClickListener { offlineSetup(store) }
+        // Version 2: calls are requested from the office switch; the old phone-line-only setup is gone.
+        findViewById<Button>(R.id.offline).visibility = android.view.View.GONE
+        store.offlineMode = false
 
         button.setOnClickListener {
             val url = server.text.toString().trim()

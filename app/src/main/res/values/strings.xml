@@ -13,4 +13,5 @@
     <string name="offline_message">Enter the office dial-through number your admin gave you. Calls then use only the phone network. Your admin must register this phone\'s SIM number for dial-through.</string>
     <string name="offline_need_number">Enter the office dial-through number.</string>
     <string name="status_dashboard_only">Your status is set by your team lead in the dashboard.</string>
+    <string name="mode_switch_off">The office switch has tap-to-call turned off (ALLOW_INTERNET_CALLBACK). Ask your admin.</string>
 </resources>

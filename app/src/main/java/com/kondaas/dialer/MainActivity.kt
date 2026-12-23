@@ -44,8 +44,7 @@ class MainActivity : AppCompatActivity() {
         list = findViewById(R.id.list)
         mode = findViewById(R.id.mode)
         findViewById<TextView>(R.id.who).text =
-            if (store.offlineMode) "${store.user.optString("name")} · phone network only"
-            else "${store.user.optString("name")} · ${store.user.optString("vonage_number").ifEmpty { "no Vonage number set" }}"
+            "${store.user.optString("name")} · ${store.user.optString("vonage_number").ifEmpty { "no Vonage number set" }} · v${BuildConfig.VERSION_NAME}"
 
         val status = findViewById<Spinner>(R.id.status)
         if (store.offlineMode) status.visibility = android.view.View.GONE
@@ -92,12 +91,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMode() {
         val cfg = store.config
-        val access = cfg.optString("dialThroughNumber").takeIf { it.isNotBlank() && it != "null" }
-        mode.text = when {
-            !store.offlineMode && cfg.optBoolean("callbackAvailable", false) -> getString(R.string.mode_callback)
-            access != null -> getString(R.string.mode_dial_through)
-            else -> getString(R.string.mode_none)
-        }
+        mode.text = if (cfg.optBoolean("callbackAvailable", false)) getString(R.string.mode_callback)
+            else getString(R.string.mode_switch_off)
         findViewById<Spinner>(R.id.status).visibility = if (store.offlineMode) android.view.View.GONE else android.view.View.VISIBLE
     }
 
@@ -134,11 +129,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun call(raw: String) {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-            askPermissions()
-            Toast.makeText(this, R.string.need_call_permission, Toast.LENGTH_LONG).show()
-            return
-        }
         thread {
             val r = CallPlacer(this, store).place(raw)
             runOnUiThread {
@@ -181,36 +171,13 @@ class MainActivity : AppCompatActivity() {
         if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1)
     }
 
-    private fun officeNumbersDialog() {
-        val cfg = store.config
-        val dial = EditText(this).apply { hint = "Office dial-through number"; inputType = android.text.InputType.TYPE_CLASS_PHONE; setText(cfg.optString("dialThroughNumber").takeIf { it != "null" } ?: "") }
-        val pin = EditText(this).apply { hint = "PIN (only if Airtel gave you one)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(store.pin) }
-        val pattern = EditText(this).apply { hint = "Tone pattern (advanced, leave empty)"; setText(cfg.optString("dialThroughTemplate").takeIf { it != "null" } ?: "") }
-        val box = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(48, 16, 48, 0)
-            addView(dial); addView(pin); addView(pattern)
-        }
-        AlertDialog.Builder(this).setTitle("Office numbers").setView(box)
-            .setPositiveButton("Save") { _, _ ->
-                val c = store.config
-                c.put("dialThroughNumber", Phone.clean(dial.text.toString()).ifEmpty { org.json.JSONObject.NULL })
-                c.put("dialThroughTemplate", pattern.text.toString().trim().ifEmpty { org.json.JSONObject.NULL })
-                store.config = c
-                store.pin = pin.text.toString()
-                showMode()
-            }
-            .setNegativeButton("Cancel", null).show()
-    }
-
     /** Visible settings (some phones hide the ⋮ menu). */
     private fun settingsMenu() {
-        val items = arrayOf("Office numbers", "Refresh", "Sign out")
+        val items = arrayOf("Refresh", "Sign out")
         AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, which ->
             when (which) {
-                0 -> officeNumbersDialog()
-                1 -> refresh()
-                2 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
+                0 -> refresh()
+                1 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
                     .setPositiveButton("Sign out") { _, _ -> signOut() }.setNegativeButton("Cancel", null).show()
             }
         }.show()
@@ -224,7 +191,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(0, 1, 0, "Refresh")
-        menu.add(0, 4, 1, "Office number")
         menu.add(0, 2, 2, "Sign out")
         return true
     }
@@ -232,7 +198,6 @@ class MainActivity : AppCompatActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             1 -> refresh()
-            4 -> officeNumbersDialog()
             2 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
                 .setPositiveButton("Sign out") { _, _ -> signOut() }.setNegativeButton("Cancel", null).show()
         }
