@@ -27,7 +27,9 @@ class SmsGatewayReceiver : BroadcastReceiver() {
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
         val from = messages.firstOrNull()?.originatingAddress ?: return
         val text = messages.joinToString("") { it.messageBody ?: "" }.trim()
-        if (!text.uppercase().startsWith("CALL") && !text.uppercase().startsWith("C ")) return
+        // Only staff commands are passed on; other texts to the office SIM (bank, operator) stay on this phone.
+        val first = text.uppercase().split(Regex("\\s+")).firstOrNull() ?: return
+        if (first !in setOf("CALL", "C", "AVAILABLE", "BUSY", "LEAVE", "OFFLINE")) return
 
         val pending = goAsync()
         thread {
