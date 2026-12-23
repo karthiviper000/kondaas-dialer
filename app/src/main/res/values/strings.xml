@@ -11,4 +11,9 @@
     <string name="call_failed">Could not place the call</string>
     <string name="status_offline">Couldn\'t reach the switch. Status not changed.</string>
     <string name="sign_out_confirm">Sign out of the dialer on this phone?</string>
+    <string name="offline_title">Set up without internet</string>
+    <string name="offline_message">Enter the office numbers your admin gave you. Calls and status updates then use only the phone network. Your admin must register this phone\'s SIM number in the dashboard.</string>
+    <string name="offline_need_number">Enter the office SMS number or the dial-through number.</string>
+    <string name="status_needs_sms">Status updates need the office SMS number (menu → Office numbers).</string>
+    <string name="status_sent_sms">Status \"%1$s\" sent to the office by SMS. You\'ll get a confirmation text.</string>
 </resources>

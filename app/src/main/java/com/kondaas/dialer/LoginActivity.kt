@@ -2,9 +2,12 @@ package com.kondaas.dialer
 
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import kotlin.concurrent.thread
 
@@ -21,6 +24,8 @@ class LoginActivity : AppCompatActivity() {
         val error = findViewById<TextView>(R.id.error)
         val button = findViewById<Button>(R.id.signIn)
         server.setText(store.server.ifEmpty { "http://" })
+
+        findViewById<Button>(R.id.offline).setOnClickListener { offlineSetup(store) }
 
         button.setOnClickListener {
             val url = server.text.toString().trim()
@@ -47,5 +52,38 @@ class LoginActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** Staff phone with no internet: only the office numbers are needed; the switch knows staff by their SIM. */
+    private fun offlineSetup(store: Store) {
+        fun field(hint: String, value: String, phone: Boolean) = EditText(this).apply {
+            this.hint = hint
+            setText(value)
+            inputType = if (phone) InputType.TYPE_CLASS_PHONE else InputType.TYPE_CLASS_TEXT
+        }
+        val cfg = store.config
+        val name = field("Your name", store.user.optString("name"), false)
+        val sms = field("Office SMS number (gateway phone)", cfg.optString("smsTriggerNumber").takeIf { it != "null" } ?: "", true)
+        val dial = field("Dial-through number (if you have one)", cfg.optString("dialThroughNumber").takeIf { it != "null" } ?: "", true)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 16, 48, 0)
+            addView(name); addView(sms); addView(dial)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.offline_title)
+            .setMessage(R.string.offline_message)
+            .setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                if (sms.text.isBlank() && dial.text.isBlank()) {
+                    findViewById<TextView>(R.id.error).text = getString(R.string.offline_need_number)
+                    return@setPositiveButton
+                }
+                store.saveOfficeNumbers(name.text.toString(), Phone.clean(sms.text.toString()), Phone.clean(dial.text.toString()))
+                startActivity(Intent(this, MainActivity::class.java))
+                finish()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 }

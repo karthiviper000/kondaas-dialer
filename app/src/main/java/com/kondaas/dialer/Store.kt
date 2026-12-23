@@ -53,7 +53,23 @@ class Store(context: Context) {
         get() = p.getInt("gatewayCount", 0)
         set(v) = p.edit().putInt("gatewayCount", v).apply()
 
-    val signedIn get() = token != null && server.isNotEmpty()
+    /** Staff phone set up without sign-in: phone network only (SMS / dial-through), never internet. */
+    var offlineMode: Boolean
+        get() = p.getBoolean("offlineMode", false)
+        set(v) = p.edit().putBoolean("offlineMode", v).apply()
+
+    val signedIn get() = (token != null && server.isNotEmpty()) || offlineMode
+
+    /** Set the office numbers by hand (offline setup). */
+    fun saveOfficeNumbers(name: String, smsNumber: String, dialThrough: String) {
+        user = JSONObject().put("name", name.ifBlank { "Staff" }).put("status", user.optString("status", "available"))
+        config = JSONObject()
+            .put("smsTriggerNumber", smsNumber.trim().ifEmpty { JSONObject.NULL })
+            .put("dialThroughNumber", dialThrough.trim().ifEmpty { JSONObject.NULL })
+            .put("dialThroughTemplate", config.optString("dialThroughTemplate", ",,{customer}#"))
+            .put("callbackAvailable", false)
+        offlineMode = true
+    }
 
     fun saveSession(json: JSONObject) {
         token = json.getString("token")
@@ -63,7 +79,7 @@ class Store(context: Context) {
     }
 
     fun signOut() {
-        p.edit().remove("token").remove("user").remove("customers").apply()
+        p.edit().remove("token").remove("user").remove("customers").remove("offlineMode").apply()
     }
 
     fun customerName(number: String): String? {

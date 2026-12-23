@@ -44,7 +44,8 @@ class MainActivity : AppCompatActivity() {
         list = findViewById(R.id.list)
         mode = findViewById(R.id.mode)
         findViewById<TextView>(R.id.who).text =
-            "${store.user.optString("name")} · ${store.user.optString("vonage_number").ifEmpty { "no Vonage number set" }}"
+            if (store.offlineMode) "${store.user.optString("name")} · phone network only"
+            else "${store.user.optString("name")} · ${store.user.optString("vonage_number").ifEmpty { "no Vonage number set" }}"
 
         val status = findViewById<Spinner>(R.id.status)
         status.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Available", "Busy", "On leave", "Offline"))
@@ -79,6 +80,7 @@ class MainActivity : AppCompatActivity() {
     private fun refresh() {
         showMode()
         refreshList()
+        if (store.offlineMode || store.token == null) return
         thread {
             try {
                 val b = Api(store).bootstrap()
@@ -158,6 +160,24 @@ class MainActivity : AppCompatActivity() {
 
     private fun setStatus(s: String) {
         if (s == store.user.optString("status")) return
+        val smsNumber = store.config.optString("smsTriggerNumber").takeIf { it.isNotBlank() && it != "null" }
+        if (store.offlineMode || store.token == null) {
+            if (smsNumber == null) {
+                Toast.makeText(this, R.string.status_needs_sms, Toast.LENGTH_LONG).show()
+                return
+            }
+            val word = mapOf("available" to "AVAILABLE", "busy" to "BUSY", "on_leave" to "LEAVE", "offline" to "OFFLINE")[s]!!
+            try {
+                @Suppress("DEPRECATION")
+                val sm = if (Build.VERSION.SDK_INT >= 31) getSystemService(android.telephony.SmsManager::class.java) else android.telephony.SmsManager.getDefault()
+                sm.sendTextMessage(smsNumber, null, word, null, null)
+                store.user = store.user.put("status", s)
+                Toast.makeText(this, getString(R.string.status_sent_sms, s.replace("_", " ")), Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, e.message ?: "Could not send the SMS", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         thread {
             try {
                 Api(store).setStatus(s)
@@ -184,9 +204,18 @@ class MainActivity : AppCompatActivity() {
 
     /** Turn this phone into the office SMS gateway (a spare phone with a SIM, on the office Wi-Fi). */
     private fun gatewayDialog() {
+        val serverField = EditText(this).apply {
+            hint = "Switch address, e.g. http://192.168.1.20:8080"
+            setText(store.server)
+        }
         val input = EditText(this).apply {
             hint = "Gateway secret (SMS_WEBHOOK_SECRET)"
             setText(store.gatewaySecret)
+        }
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 16, 48, 0)
+            addView(serverField); addView(input)
         }
         AlertDialog.Builder(this)
             .setTitle("Office gateway mode")
@@ -194,8 +223,9 @@ class MainActivity : AppCompatActivity() {
                 "Only on the office phone whose SIM number is set as SMS_TRIGGER_NUMBER on the switch. " +
                     "Keep it on the office Wi-Fi and on charge. It passes staff \"CALL\" texts to the switch."
             )
-            .setView(input)
+            .setView(box)
             .setPositiveButton(if (store.gatewayEnabled) "Save" else "Turn on") { _, _ ->
+                if (serverField.text.toString().startsWith("http")) store.server = serverField.text.toString().trim()
                 store.gatewaySecret = input.text.toString()
                 store.gatewayEnabled = store.gatewaySecret.isNotEmpty()
                 if (Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS), 2)
@@ -209,6 +239,26 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun officeNumbersDialog() {
+        val cfg = store.config
+        val sms = EditText(this).apply { hint = "Office SMS number"; inputType = android.text.InputType.TYPE_CLASS_PHONE; setText(cfg.optString("smsTriggerNumber").takeIf { it != "null" } ?: "") }
+        val dial = EditText(this).apply { hint = "Dial-through number"; inputType = android.text.InputType.TYPE_CLASS_PHONE; setText(cfg.optString("dialThroughNumber").takeIf { it != "null" } ?: "") }
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 16, 48, 0)
+            addView(sms); addView(dial)
+        }
+        AlertDialog.Builder(this).setTitle("Office numbers").setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                val c = store.config
+                c.put("smsTriggerNumber", Phone.clean(sms.text.toString()).ifEmpty { org.json.JSONObject.NULL })
+                c.put("dialThroughNumber", Phone.clean(dial.text.toString()).ifEmpty { org.json.JSONObject.NULL })
+                store.config = c
+                showMode()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     private fun signOut() {
         store.signOut()
         startActivity(Intent(this, LoginActivity::class.java))
@@ -218,6 +268,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(0, 1, 0, "Refresh")
         menu.add(0, 3, 1, "Office gateway mode")
+        menu.add(0, 4, 2, "Office numbers")
         menu.add(0, 2, 2, "Sign out")
         return true
     }
@@ -226,6 +277,7 @@ class MainActivity : AppCompatActivity() {
         when (item.itemId) {
             1 -> refresh()
             3 -> gatewayDialog()
+            4 -> officeNumbersDialog()
             2 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
                 .setPositiveButton("Sign out") { _, _ -> signOut() }.setNegativeButton("Cancel", null).show()
         }
