@@ -11,6 +11,47 @@ class ApiException(val status: Int, message: String) : Exception(message)
 
 /** Network helpers and the connection check shown in Settings. */
 object Net {
+    /**
+     * Where the office switch may be, until it is hosted on a domain. These are the PC's addresses as the
+     * switch prints them; only the one on the office network will answer, the app finds it by itself.
+     */
+    val KNOWN_SWITCHES = listOf(
+        "http://192.168.3.11:8080",
+        "http://192.168.201.1:8080",
+        "http://192.168.211.1:8080",
+        "http://172.18.160.1:8080",
+        "http://169.254.251.2:8080",
+    )
+
+    fun candidates(current: String): List<String> =
+        (listOf(current.trimEnd('/')).filter { it.startsWith("http") } + KNOWN_SWITCHES).distinct()
+
+    /** Tries all addresses at once (over Wi-Fi when connected); returns the first that answers. Background thread only. */
+    fun findServer(context: Context, list: List<String>): String? {
+        val wifi = wifiNetwork(context)
+        val result = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val left = java.util.concurrent.atomic.AtomicInteger(list.size)
+        for (base in list) {
+            Thread {
+                try {
+                    val u = URL("$base/api/me")
+                    val c = (if (wifi != null) wifi.openConnection(u) else u.openConnection()) as HttpURLConnection
+                    c.connectTimeout = 2500
+                    c.readTimeout = 2500
+                    val code = c.responseCode // 200 or 401 both mean "this is the switch"
+                    c.disconnect()
+                    if (code in 200..499 && result.compareAndSet(null, base)) latch.countDown()
+                } catch (_: Exception) {
+                } finally {
+                    if (left.decrementAndGet() == 0) latch.countDown()
+                }
+            }.start()
+        }
+        latch.await(4, java.util.concurrent.TimeUnit.SECONDS)
+        return result.get()
+    }
+
     fun wifiNetwork(context: Context): android.net.Network? {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         @Suppress("DEPRECATION")
@@ -67,7 +108,17 @@ object Net {
 /** Talks to the office switch. Call from a background thread. */
 class Api(private val store: Store) {
 
-    fun request(method: String, path: String, body: JSONObject? = null, timeoutMs: Int = 8000): JSONObject {
+    /** Sends the request; if the switch can't be reached at the saved address, looks for it on the built-in list once. */
+    fun request(method: String, path: String, body: JSONObject? = null, timeoutMs: Int = 8000): JSONObject = try {
+        requestOnce(method, path, body, timeoutMs)
+    } catch (e: java.io.IOException) {
+        val found = Net.findServer(store.context, Net.candidates(store.server)) ?: throw e
+        if (found == store.server) throw e
+        store.server = found
+        requestOnce(method, path, body, timeoutMs)
+    }
+
+    private fun requestOnce(method: String, path: String, body: JSONObject?, timeoutMs: Int): JSONObject {
         // Prefer the Wi-Fi network: some phones (OPPO "dual channel" etc.) send app traffic over mobile
         // data even while on Wi-Fi, and mobile data cannot reach a PC on the office network.
         val url = URL(store.server + path)

@@ -23,7 +23,16 @@ class LoginActivity : AppCompatActivity() {
         val password = findViewById<EditText>(R.id.password)
         val error = findViewById<TextView>(R.id.error)
         val button = findViewById<Button>(R.id.signIn)
-        server.setText(store.server.ifEmpty { "http://" })
+        server.setText(store.server.ifEmpty { Net.KNOWN_SWITCHES.first() })
+        // Find the office switch by itself (built-in addresses), so staff don't have to type it.
+        error.text = "Looking for the office switch…"
+        thread {
+            val found = Net.findServer(this, Net.candidates(store.server))
+            runOnUiThread {
+                if (found != null) { server.setText(found); error.text = "Office switch found: $found" }
+                else error.text = "Office switch not found on this network. Check Wi-Fi, or type its address."
+            }
+        }
 
         // Version 2: calls are requested from the office switch; the old phone-line-only setup is gone.
         // The old "set up without internet" button now runs the connection check.
@@ -45,7 +54,7 @@ class LoginActivity : AppCompatActivity() {
                 error.text = getString(R.string.server_hint)
                 return@setOnClickListener
             }
-            store.server = url
+            store.server = url.trimEnd('/')
             button.isEnabled = false
             error.text = ""
             thread {
