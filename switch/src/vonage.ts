@@ -1,7 +1,7 @@
 /** Vonage Business (Airtel IQ) API client. The only code that talks to Vonage. */
 import { config } from "./config";
 import { addLog } from "./db";
-import { forVonage } from "./phone";
+import { forVonage, mask } from "./phone";
 
 let token: { value: string; expires: number } | null = null;
 
@@ -79,6 +79,16 @@ export type LiveCall = {
 export const vonage = {
   configured: () => !!(config.vonage.apiBase && config.vonage.tokenUrl && config.vonage.clientId && config.vonage.accountId),
 
+  /** The legs of one call (who is ringing / connected). Best effort: [] if Vonage refuses. */
+  async legs(callId: string): Promise<any[]> {
+    try {
+      const r: any = await call("GET", `${TEL()}/calls/${callId}/legs`);
+      return Array.isArray(r) ? r : Array.isArray(r?.legs) ? r.legs : r && typeof r === "object" ? Object.values(r) : [];
+    } catch {
+      return [];
+    }
+  },
+
   async liveCalls(): Promise<LiveCall[]> {
     return items(await call("GET", `${TEL()}/calls`), "calls") as LiveCall[];
   },
@@ -103,21 +113,23 @@ export const vonage = {
   async redirect(
     callId: string,
     to: { type: "pstn" | "extension"; destination: string },
-    callerId?: string,
+    callerId?: string | string[],
     allowPark = true,
-  ): Promise<"direct" | "direct+callerid" | "parked"> {
+  ): Promise<string> {
     const dest = to.type === "pstn" ? { type: "pstn", destination: forVonage(to.destination, config.vonage.numberFormat) } : to;
     const url = `${TEL()}/calls/${callId}`;
     const errors: string[] = [];
     const tries: [string, unknown][] = [];
     // Vonage's error text names a "from" field for this request; try it to set the number the far end sees.
-    if (callerId) tries.push(["direct+callerid", { state: "active", from: { type: "pstn", destination: forVonage(callerId, config.vonage.numberFormat) }, to: dest }]);
+    const ids = (Array.isArray(callerId) ? callerId : callerId ? [callerId] : []).filter(Boolean);
+    for (const [i, id] of ids.entries())
+      tries.push([i === 0 && ids.length === 1 ? "direct+callerid" : `direct+callerid ${mask(id)}`, { state: "active", from: { type: "pstn", destination: forVonage(id, config.vonage.numberFormat) }, to: dest }]);
     tries.push(["direct", { state: "active", to: dest }], ["direct", { to: dest }]);
     for (const [how, b] of tries) {
       try {
         await call("PUT", url, b);
         if (errors.length) addLog("info", `Redirect of ${callId} accepted as "${how}" after: ${errors.join(" | ").slice(0, 600)}`);
-        return how as "direct" | "direct+callerid";
+        return how;
       } catch (e) {
         errors.push(String(e));
       }

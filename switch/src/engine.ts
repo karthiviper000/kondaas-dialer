@@ -171,7 +171,11 @@ async function attempt(t: Tracked, calls: LiveCall[]) {
     return;
   }
   try {
-    const how = await vonage.redirect(t.callId, { type: "pstn", destination: s.mobile! });
+    // Tell Vonage which number to show on the staff phone: the customer's own number first (so staff
+    // know who is calling), else the company number. Without a "from", Vonage accepted the move of a
+    // ringing call but never rang the mobile (24 Dec test).
+    const company = s.vonage_number || (db.query("SELECT number FROM rollout WHERE extension = ?").get(t.rule.match_number) as { number: string } | null)?.number || "";
+    const how = await vonage.redirect(t.callId, { type: "pstn", destination: s.mobile! }, [t.customer ?? "", company].filter(Boolean));
     addLog("switch", `${t.rule.name}: call from ${mask(t.customer)} → ${s.name} (${mask(s.mobile)}) – ${pick.reason} [${how}]`, { callId: t.callId });
   } catch (e) {
     addLog("error", `Redirect to ${s.name} failed: ${e}`, { callId: t.callId });
@@ -247,7 +251,13 @@ export async function pollOnce() {
         t.answered = true;
         t.done = true;
         db.query("UPDATE calls SET answered_at = ?, result = 'in_progress' WHERE id = ?").run(nowIso(), t.dbId);
-        addLog("switch", `Answered by staff #${t.current}`, { callId: c.call_id });
+        // Check who really answered: the staff mobile's leg, or something else (desk app, voicemail).
+        const who = allStaff().find((x) => x.id === t.current);
+        const legs = await vonage.legs(c.call_id);
+        const staffLeg = legs.find((l) => who?.mobile && last10(String(l.to_number ?? l.destination ?? "")) === last10(who.mobile));
+        const live = legs.filter((l) => /on-call|answered|connected|active/i.test(String(l.status ?? ""))).map((l) => `${l.to_number ?? l.extension ?? "?"}:${l.status}`);
+        if (staffLeg) addLog("switch", `Answered by ${who?.name} on ${mask(who?.mobile)}`, { callId: c.call_id, legs: live });
+        else addLog("warn", `Call shows answered, but not by ${who?.name}'s mobile – answered elsewhere (desk app or voicemail?)`, { callId: c.call_id, legs: legs.map((l) => ({ to: l.to_number, ext: l.extension, status: l.status, device: l.device_id })) });
       } else if (!t.done && Date.now() - t.redirectedAt > t.rule.ring_seconds * 1000) {
         await attempt(t, calls);
       }
