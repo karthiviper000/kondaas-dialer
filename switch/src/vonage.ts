@@ -104,6 +104,7 @@ export const vonage = {
     callId: string,
     to: { type: "pstn" | "extension"; destination: string },
     callerId?: string,
+    allowPark = true,
   ): Promise<"direct" | "direct+callerid" | "parked"> {
     const dest = to.type === "pstn" ? { type: "pstn", destination: forVonage(to.destination, config.vonage.numberFormat) } : to;
     const url = `${TEL()}/calls/${callId}`;
@@ -121,6 +122,7 @@ export const vonage = {
         errors.push(String(e));
       }
     }
+    if (!allowPark) throw new VonageError(400, errors, `Not moved while ringing: ${errors.join(" | ").slice(0, 500)}`);
     addLog("warn", `Direct redirect refused for ${callId}, trying park then redirect`, { errors });
     try {
       await call("PUT", url, { state: "parked" });

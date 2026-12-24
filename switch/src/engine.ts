@@ -33,23 +33,45 @@ export function addPendingCall(p: Omit<Pending, "at">, mobile: string) {
   pending.set(last10(mobile), { ...p, at: Date.now() });
 }
 
-async function connectPending(c: LiveCall, p: Pending) {
+/**
+ * Move a staff phone's call to the customer. Tried while the call is still ringing; if Vonage refuses
+ * (it may only move answered calls), the request is kept and tried again on every poll until the call
+ * is answered (by a person, or by the auto-attendant on the landing number) or the wait runs out.
+ * Returns true when the call was moved (or must not be retried).
+ */
+async function connectPending(c: LiveCall, p: Pending & { tries?: number; firstSeen?: number; lastError?: string }): Promise<boolean> {
   const started = Date.now();
-  tracked.set(c.call_id, {
-    callId: c.call_id, dbId: 0, rule: { name: "tap-to-call" } as Rule, customer: p.customer, tried: [p.staffId],
-    current: p.staffId, redirectedAt: started, answered: false, done: true,
-  });
+  p.firstSeen ??= started;
+  p.tries = (p.tries ?? 0) + 1;
   try {
-    const how = await vonage.redirect(c.call_id, { type: "pstn", destination: p.customer }, p.callerId || undefined);
+    const ringing = RINGING.has(String(c.status ?? "").toLowerCase());
+    const how = await vonage.redirect(c.call_id, { type: "pstn", destination: p.customer }, p.callerId || undefined, !ringing);
+    tracked.set(c.call_id, {
+      callId: c.call_id, dbId: 0, rule: { name: "tap-to-call" } as Rule, customer: p.customer, tried: [p.staffId],
+      current: p.staffId, redirectedAt: started, answered: false, done: true,
+    });
     db.query("UPDATE OR IGNORE calls SET vonage_call_id = ?, result = 'in_progress' WHERE id = ?").run(c.call_id, p.dbId);
     addLog(
       "switch",
-      `Tap-to-call: ${p.staffName}'s call moved to ${mask(p.customer)} (${how}). Call seen ${Math.round((started - p.at) / 100) / 10}s after the tap, status "${c.status}"; Vonage took ${Date.now() - started} ms to move it`,
-      { callId: c.call_id, legs: (c.legs ?? []).map((l: any) => `${l.extension ?? ""}:${l.status ?? ""}`) },
+      `Tap-to-call: ${p.staffName}'s call moved to ${mask(p.customer)} (${how}) while it was "${c.status}", attempt ${p.tries}. ` +
+        `Call seen ${Math.round(((p.firstSeen ?? started) - p.at) / 100) / 10}s after the tap; moved ${Math.round((Date.now() - p.at) / 100) / 10}s after the tap; Vonage took ${Date.now() - started} ms`,
+      { callId: c.call_id, firstError: p.lastError ?? null },
     );
+    return true;
   } catch (e) {
+    const status = String(c.status ?? "").toLowerCase();
+    if (p.tries === 1 || String(e) !== p.lastError)
+      addLog("warn", `Tap-to-call: Vonage refused to move ${p.staffName}'s call while "${c.status}" (attempt ${p.tries}); will retry: ${String(e).slice(0, 300)}`, { callId: c.call_id });
+    p.lastError = String(e);
+    // Keep trying while ringing; once answered give it a few more tries, then stop.
+    if (RINGING.has(status) || p.tries < 8) return false;
     db.query("UPDATE OR IGNORE calls SET vonage_call_id = ?, result = 'failed' WHERE id = ?").run(c.call_id, p.dbId);
-    addLog("error", `Tap-to-call: could not move ${p.staffName}'s call to ${mask(p.customer)}: ${e}`, { callId: c.call_id, status: c.status });
+    addLog("error", `Tap-to-call: gave up moving ${p.staffName}'s call to ${mask(p.customer)}: ${e}`, { callId: c.call_id, status: c.status });
+    tracked.set(c.call_id, {
+      callId: c.call_id, dbId: 0, rule: { name: "tap-to-call" } as Rule, customer: p.customer, tried: [p.staffId],
+      current: p.staffId, redirectedAt: started, answered: false, done: true,
+    });
+    return true;
   }
 }
 const ANSWERED = new Set(["on-call", "answered", "active", "connected", "talking"]);
@@ -199,8 +221,7 @@ export async function pollOnce() {
       const key = last10(String(c.from_number ?? ""));
       const p = pending.get(key);
       if (p) {
-        pending.delete(key);
-        await connectPending(c, p);
+        if (await connectPending(c, p)) pending.delete(key);
         continue;
       }
     }

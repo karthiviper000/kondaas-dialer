@@ -50,7 +50,7 @@ function requestDialin(staff: Staff, customerRaw: string) {
   if (!staff.mobile) throw new Error("Your mobile number is not set in the dashboard");
   // DIAL_IN_NUMBER (a line that answers by itself, e.g. a Virtual Receptionist) wins over the staff's own
   // number, so nobody's desk phone rings. The customer still sees the staff's company number.
-  const dial = config.vonage.dialInNumber || staff.vonage_number;
+  const dial = config.outbound.landingNumber || staff.vonage_number || config.vonage.dialInNumber;
   if (!dial) throw new Error("No company number to call: set this staff member's Vonage number in the dashboard");
   const ins = db
     .query("INSERT INTO calls(vonage_call_id, direction, customer_number, staff_id, started_at, result, source) VALUES (?,?,?,?,?,?,?)")

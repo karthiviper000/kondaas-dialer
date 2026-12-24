@@ -64,6 +64,12 @@ export const config = {
     callMode: e("CALL_MODE", "dialin") as "dialin" | "callback",
     /** How long a tap waits for the staff phone's call to arrive, in seconds. */
     dialinWaitSeconds: num("DIALIN_WAIT_SECONDS", 60),
+    /**
+     * Optional "landing" number the app dials for every tap-to-call: a company number that answers by
+     * itself (Vonage Virtual Receptionist), so no one's desk rings. The customer still sees the staff
+     * member's own Vonage number. Empty = the app dials the staff member's own Vonage number.
+     */
+    landingNumber: e("LANDING_NUMBER"),
   },
   sync: {
     recordingsEveryMs: num("RECORDING_SYNC_MINUTES", 5) * 60_000,
