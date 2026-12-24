@@ -18,6 +18,11 @@ class Store(context: Context) {
         get() = p.getString("theme", "kondaas") ?: "kondaas"
         set(v) = p.edit().putString("theme", v).apply()
 
+    /** 1 = ACTION_CALL (v2.2), 2 = TelecomManager.placeCall */
+    var callMethod: Int
+        get() = p.getInt("callMethod", 1)
+        set(v) = p.edit().putInt("callMethod", v).apply()
+
     var token: String?
         get() = p.getString("token", null)
         set(v) = p.edit().putString("token", v).apply()

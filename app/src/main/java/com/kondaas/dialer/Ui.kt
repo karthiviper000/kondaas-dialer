@@ -120,6 +120,13 @@ class SnowView(context: Context) : View(context) {
     private val rnd = java.util.Random()
     private var last = 0L
 
+    // Take only the space the header gives; never ask for more (it was filling the whole screen).
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else 0
+        setMeasuredDimension(w, h)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         flakes.clear()
         repeat(40) { flakes += Flake(rnd.nextFloat() * w, rnd.nextFloat() * h, 1.5f + rnd.nextFloat() * 3f, 18f + rnd.nextFloat() * 40f, rnd.nextFloat() * 20f - 10f) }

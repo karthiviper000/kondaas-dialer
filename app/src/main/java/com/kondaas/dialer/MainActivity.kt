@@ -591,6 +591,7 @@ class MainActivity : AppCompatActivity() {
             askPermissions(); toast(getString(R.string.need_call_permission)); return
         }
         if (!Phone.valid(number)) { toast("That doesn't look like a phone number"); return }
+        if (!CallGate.canCallDirectly(this)) { callingBlocked(); return }
         val customer = Phone.clean(number)
         val who = name?.takeIf { it.isNotBlank() } ?: store.customerName(customer) ?: ""
         callInProgress = true
@@ -603,8 +604,8 @@ class MainActivity : AppCompatActivity() {
                 if (r.optString("mode") == "dialin") {
                     val dial = r.optString("dial")
                     runOnUiThread { panelStep(1) }
-                    // v2.2 way, unchanged.
-                    startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(dial))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    // v2.2 way (ACTION_CALL), office number in +91 form.
+                    CallGate.call(this, dial, store.callMethod)
                     dialledAt = System.currentTimeMillis()
                     runOnUiThread { panelStep(2) }
                 } else runOnUiThread { panelStep(1, "The office will ring your phone in a few seconds. Answer it.") }
@@ -746,17 +747,48 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun settingsMenu() {
-        val items = arrayOf("Theme", "Refresh", "Connection check", "App network settings", "Sign out")
+        val items = arrayOf("Theme", "Refresh", "Call test", "Connection check", "App network settings", "Sign out")
         AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, which ->
             when (which) {
                 0 -> pickTheme()
                 1 -> onResume()
-                2 -> connectionCheck(this, store.server)
-                3 -> openAppSettings(this)
-                4 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
+                2 -> callTest()
+                3 -> connectionCheck(this, store.server)
+                4 -> openAppSettings(this)
+                5 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
                     .setPositiveButton("Sign out") { _, _ -> signOut() }.setNegativeButton("Cancel", null).show()
             }
         }.show()
+    }
+
+    /** Android would open the dialer instead of calling: explain and open the right settings page. */
+    private fun callingBlocked() {
+        AlertDialog.Builder(this).setTitle("Calls are blocked for this app")
+            .setMessage("Android will only open the dialer, not place the call.\n\n" + CallGate.report(this) +
+                "\nFix: App settings → Permissions → Phone → Allow. On Samsung also check \"Make and manage phone calls\".")
+            .setPositiveButton("Open app settings") { _, _ -> openAppSettings(this) }
+            .setNeutralButton("Ask again") { _, _ -> requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 2) }
+            .setNegativeButton("Close", null).show()
+    }
+
+    /** Lets staff check, on their own phone, which way of placing a call goes straight through. */
+    private fun callTest() {
+        val dial = store.user.optString("vonage_number").takeIf { it.isNotBlank() && it != "null" } ?: ""
+        AlertDialog.Builder(this).setTitle("Call test")
+            .setMessage(CallGate.report(this) + "\nMethod in use: ${if (store.callMethod == 2) "2 (placeCall)" else "1 (ACTION_CALL, as v2.2)"}" +
+                "\n\nTest calls dial your office line ${pretty(dial)} directly (no customer). If the phone opens its dialer instead of calling, that method is blocked.")
+            .setPositiveButton("Test method 1") { _, _ -> testCall(dial, 1) }
+            .setNeutralButton("Test method 2") { _, _ -> testCall(dial, 2) }
+            .setNegativeButton("App settings") { _, _ -> openAppSettings(this) }.show()
+    }
+
+    private fun testCall(dial: String, method: Int) {
+        if (dial.isEmpty()) { toast("No office number on your account"); return }
+        try {
+            store.callMethod = method
+            CallGate.call(this, dial, method)
+            toast("Method $method will be used from now on")
+        } catch (e: Exception) { toast("Method $method failed: ${e.javaClass.simpleName}: ${e.message}") }
     }
 
     private fun askPermissions() {
