@@ -5,7 +5,7 @@ import { config, envFile } from "./config";
 import { addLog, db } from "./db";
 import { startEngine } from "./engine";
 import { syncRouting } from "./routing";
-import { handle } from "./server";
+import { handle, setIpResolver } from "./server";
 import { startSync } from "./sync";
 
 console.log(`Dialer switch v3.5 (incoming: replace the company side)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
@@ -29,7 +29,8 @@ if (!config.adminPassword) {
 }
 console.log(`Admin sign-in: username "${adminName}", password as set in ADMIN_PASSWORD (${config.adminPassword.length} characters)`);
 
-Bun.serve({ port: config.port, hostname: "0.0.0.0", fetch: handle, idleTimeout: 60 });
+const server = Bun.serve({ port: config.port, hostname: "0.0.0.0", fetch: handle, idleTimeout: 60 });
+setIpResolver((r) => server.requestIP(r)?.address ?? null);
 const ips = Object.values(networkInterfaces())
   .flat()
   .filter((n) => n && n.family === "IPv4" && !n.internal)

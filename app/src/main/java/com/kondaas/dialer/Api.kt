@@ -49,7 +49,48 @@ object Net {
             }.start()
         }
         latch.await(4, java.util.concurrent.TimeUnit.SECONDS)
-        return result.get()
+        return result.get() ?: scanWifi(context)
+    }
+
+    /**
+     * Last resort when the office PC's address changed: try every address on this phone's Wi-Fi network
+     * (x.x.x.1–254) on port 8080 and keep the one that answers like the switch (~3 s).
+     */
+    fun scanWifi(context: Context, port: Int = 8080): String? {
+        val wifi = wifiNetwork(context) ?: return null
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val mine = cm.getLinkProperties(wifi)?.linkAddresses?.map { it.address }
+            ?.firstOrNull { it is java.net.Inet4Address }?.hostAddress ?: return null
+        val prefix = mine.substringBeforeLast('.')
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(48)
+        val found = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        try {
+            val jobs = (1..254).map { i ->
+                pool.submit {
+                    if (found.get() != null) return@submit
+                    val base = "http://$prefix.$i:$port"
+                    try {
+                        val c = wifi.openConnection(URL("$base/api/me")) as HttpURLConnection
+                        c.connectTimeout = 600
+                        c.readTimeout = 800
+                        val code = c.responseCode
+                        val body = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+                        c.disconnect()
+                        // The switch answers /api/me with JSON ("Please sign in" or the user).
+                        if (code in 200..499 && body.trimStart().startsWith("{")) found.compareAndSet(null, base)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            val until = System.currentTimeMillis() + 6000
+            for (j in jobs) {
+                if (found.get() != null) break
+                try { j.get(maxOf(1, until - System.currentTimeMillis()), java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) {}
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+        return found.get()
     }
 
     fun wifiNetwork(context: Context): android.net.Network? {
@@ -129,6 +170,11 @@ class Api(private val store: Store) {
         conn.readTimeout = timeoutMs
         conn.setRequestProperty("Accept", "application/json")
         store.token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+        // Lets the dashboard show which phones are connected, how, and on which app version.
+        conn.setRequestProperty("X-App-Version", BuildConfig.VERSION_NAME)
+        conn.setRequestProperty("X-Device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+        conn.setRequestProperty("X-Android", android.os.Build.VERSION.RELEASE)
+        conn.setRequestProperty("X-Network", if (wifi != null) "Wi-Fi" else "Mobile data")
         if (body != null) {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
@@ -182,6 +228,8 @@ class Api(private val store: Store) {
             once()
         }
     }
+
+    fun ping(): JSONObject = request("POST", "/api/app/ping", JSONObject(), 5000)
 
     fun setStatus(status: String): JSONObject = request("POST", "/api/app/status", JSONObject().put("status", status))
 

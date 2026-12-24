@@ -28,12 +28,12 @@ class LoginActivity : AppCompatActivity() {
         val button = findViewById<Button>(R.id.signIn)
         server.setText(store.server.ifEmpty { Net.KNOWN_SWITCHES.first() })
         // Find the office switch by itself (built-in addresses), so staff don't have to type it.
-        error.text = "Looking for the office switch…"
+        error.text = "Looking for the office switch… (searches the Wi-Fi network if needed, a few seconds)"
         thread {
             val found = Net.findServer(this, Net.candidates(store.server))
             runOnUiThread {
                 if (found != null) { server.setText(found); error.text = "Office switch found: $found" }
-                else error.text = "Office switch not found on this network. Check Wi-Fi, or type its address."
+                else error.text = "Office switch not found on this Wi-Fi (searched the whole network). Check the PC is on and the firewall allows it, or type its address."
             }
         }
 

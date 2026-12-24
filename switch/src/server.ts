@@ -5,6 +5,7 @@ import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
 import { addLog, db, nowIso, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
 import { ensureRuleForStaff, ruleMembers, setMembers } from "./routing";
+import { notePresence, overview } from "./overview";
 import { last10, mask, sameNumber, toE164 } from "./phone";
 import { missedNotReturned, syncState } from "./sync";
 import { vonage, VonageError } from "./vonage";
@@ -105,6 +106,8 @@ route("GET", "/api/status", LEADS, () =>
       .get(new Date(new Date().setHours(0, 0, 0, 0)).toISOString()),
   }),
 );
+route("GET", "/api/overview", LEADS, () => json(overview()));
+route("POST", "/api/app/ping", ANY, () => json({ ok: true, at: new Date().toISOString() }));
 route("GET", "/api/live", LEADS, () => json({ calls: engineState.liveCalls, switching: engineState.tracked() }));
 
 // ---------- staff ----------
@@ -638,6 +641,10 @@ route("POST", "/api/app/calllog", ANY, async (req, _p, u) => {
   return json({ ok: true, stored: entries.length });
 });
 
+let ipOf: ((r: Request) => string | null) | null = null;
+export function setIpResolver(f: (r: Request) => string | null) { ipOf = f; }
+const clientIp = (r: Request) => (ipOf ? ipOf(r) : null);
+
 export async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);
   if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
@@ -655,6 +662,9 @@ export async function handle(req: Request): Promise<Response> {
       if (!r.roles.includes(user.role)) return fail(403, "Not allowed for your role");
       if (user.kind === "app" && !url.pathname.startsWith("/api/app/") && !["/api/me", "/api/logout", "/api/calls"].includes(url.pathname)) {
         return fail(403, "Not available in the app");
+      }
+      if (user.kind === "app") {
+        try { notePresence(user, req, req.headers.get("x-forwarded-for") ?? clientIp(req)); } catch { /* never block a call over this */ }
       }
     }
     try {

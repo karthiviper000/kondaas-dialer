@@ -102,6 +102,57 @@
   .toggle span { width:46px; height:26px; border-radius:99px; background:#d0d5dd; position:relative; transition:background .25s; }
   .toggle span::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transition:transform .25s cubic-bezier(.2,.8,.2,1); }
   .toggle input:checked + span { background:var(--ok); } .toggle input:checked + span::after { transform:translateX(20px); }
+
+  /* ---------- Home ---------- */
+  .home-grid { display:grid; grid-template-columns:repeat(12,1fr); gap:14px; position:relative; z-index:1; }
+  .home-grid > .card { margin:0; animation:rise .4s both; }
+  .span12 { grid-column:span 12; } .span8 { grid-column:span 8; } .span6 { grid-column:span 6; } .span4 { grid-column:span 4; }
+  @media (max-width:1000px) { .span8,.span6,.span4 { grid-column:span 12; } }
+  .hero { display:flex; flex-wrap:wrap; align-items:center; gap:14px; background:linear-gradient(120deg,#0f766e,#1d4ed8 60%,#7c3aed); color:#fff; border:0; }
+  .hero h2 { color:#fff; font-size:20px; margin:0; }
+  .hero .muted { color:#ffffffcc; }
+  .hero .chip { background:#ffffff26; border-radius:99px; padding:4px 12px; font-size:12px; }
+  .hero .btn { background:#ffffff26; color:#fff; border-color:#ffffff55; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; }
+  .kpi { border-radius:12px; padding:12px; background:#f8fafc; border:1px solid var(--line); position:relative; overflow:hidden; }
+  .kpi b { font-size:26px; display:block; transition:color .3s; } .kpi span { font-size:12px; color:var(--muted); }
+  .kpi::after { content:""; position:absolute; right:-18px; top:-18px; width:60px; height:60px; border-radius:50%; background:var(--c); opacity:.15; }
+  .kpi.bump b { animation:bump .5s; }
+  @keyframes bump { 30% { transform:scale(1.18); color:var(--c); } }
+  .phones { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; }
+  .phone { border:1px solid var(--line); border-radius:12px; padding:12px; display:flex; gap:10px; align-items:flex-start; transition:box-shadow .3s, border-color .3s; }
+  .phone.on { border-color:#abefc6; box-shadow:0 0 0 3px #ecfdf3; }
+  .dot { width:12px; height:12px; border-radius:50%; background:#d0d5dd; margin-top:5px; flex:none; }
+  .phone.on .dot { background:#12b76a; animation:ping 1.6s infinite; }
+  @keyframes ping { 0% { box-shadow:0 0 0 0 rgba(18,183,106,.55); } 80%,100% { box-shadow:0 0 0 9px rgba(18,183,106,0); } }
+  .phone small { display:block; color:var(--muted); font-size:12px; }
+  .tag { display:inline-block; font-size:11px; padding:0 7px; border-radius:99px; background:#f2f4f7; margin:3px 3px 0 0; }
+  .tag.wifi { background:#eff8ff; color:#175cd3; } .tag.mobile { background:#fef6ee; color:#b93815; } .tag.ver { background:#f4f3ff; color:#5925dc; }
+  .wall { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; }
+  .lc { border-radius:12px; padding:12px; color:#fff; background:linear-gradient(135deg,#0ea5e9,#2563eb); animation:rise .35s both; position:relative; overflow:hidden; }
+  .lc.ringing { background:linear-gradient(135deg,#f59e0b,#ef4444); animation:rise .35s both, shake 1.2s infinite; }
+  .lc.out { background:linear-gradient(135deg,#10b981,#0f766e); }
+  .lc b { font-size:22px; font-variant-numeric:tabular-nums; display:block; }
+  .lc small { opacity:.9; display:block; }
+  @keyframes shake { 0%,100% { transform:none; } 5%,15% { transform:rotate(-1.2deg); } 10%,20% { transform:rotate(1.2deg); } 25% { transform:none; } }
+  .chart svg { width:100%; height:auto; display:block; }
+  .bar { transition:height .8s cubic-bezier(.2,.8,.2,1), y .8s cubic-bezier(.2,.8,.2,1); }
+  .shifts { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .shift { border-radius:12px; padding:12px; border:1px solid var(--line); background:linear-gradient(180deg,var(--c1),#fff 70%); }
+  .shift.now { box-shadow:0 0 0 2px var(--accent); }
+  .shift b { font-size:20px; }
+  .addr { font-family:ui-monospace,Consolas,monospace; background:#f2f4f7; border-radius:6px; padding:2px 8px; display:inline-block; margin:2px 4px 2px 0; }
+  .addr.lan { background:#ecfdf3; color:var(--ok); font-weight:600; }
+  /* falling cats */
+  #catsky { position:fixed; inset:0; pointer-events:none; z-index:5; overflow:hidden; }
+  .cat { position:absolute; top:0; left:0; pointer-events:auto; cursor:pointer; will-change:transform; filter:drop-shadow(0 6px 10px rgba(0,0,0,.18)); user-select:none; }
+  .cat .bubble { position:absolute; top:62px; left:50%; transform:translateX(-50%); background:#fff; border-radius:12px; padding:6px 10px; font-size:12px; line-height:1.35; width:190px; text-align:center; color:#1d2230; border:2px solid var(--cc); box-shadow:0 4px 12px rgba(0,0,0,.1); }
+  .cat .bubble::before { content:""; position:absolute; top:-8px; left:50%; margin-left:-7px; border:7px solid transparent; border-top:0; border-bottom-color:var(--cc); }
+  .spark { position:absolute; width:10px; height:10px; pointer-events:none; animation:twinkle 1.4s infinite ease-in-out; }
+  @keyframes twinkle { 0%,100% { transform:scale(.3) rotate(0); opacity:.2; } 50% { transform:scale(1) rotate(45deg); opacity:1; } }
+  .burst { position:absolute; width:8px; height:8px; border-radius:50%; pointer-events:none; animation:burst .7s ease-out forwards; }
+  @keyframes burst { to { transform:translate(var(--dx),var(--dy)) scale(.2); opacity:0; } }
+  .catbtn { position:fixed; right:18px; top:70px; z-index:6; border-radius:99px; padding:6px 12px; border:1px solid var(--line); background:#fff; cursor:pointer; font:inherit; box-shadow:0 4px 12px rgba(0,0,0,.08); }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -132,7 +183,7 @@
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let token = sessionStorage.getItem("t"), me = null, tab = sessionStorage.getItem("tab") || "rollout", timer = null, staffCache = [];
+let token = sessionStorage.getItem("t"), me = null, tab = sessionStorage.getItem("tab") || "home", timer = null, staffCache = [];
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
@@ -157,7 +208,7 @@ $("#lp").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#lb").cl
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); signOut(); };
 function signOut() { token = null; sessionStorage.removeItem("t"); $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
 
-const TABS = [["rollout", "Rollout"], ["live", "Live"], ["staff", "Staff"], ["rules", "Incoming calls"], ["calls", "Calls"], ["missed", "Missed"], ["recordings", "Recordings"], ["log", "Switch log"], ["setup", "Setup"]];
+const TABS = [["home", "Home"], ["rollout", "Rollout"], ["live", "Live"], ["staff", "Staff"], ["rules", "Incoming calls"], ["calls", "Calls"], ["missed", "Missed"], ["recordings", "Recordings"], ["log", "Switch log"], ["setup", "Setup"]];
 async function start() {
   try { me = (await api("/api/me")).user; } catch { return; }
   $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
@@ -176,6 +227,90 @@ async function render() {
 }
 
 const VIEWS = {
+
+  async home(v) {
+    const fmt = (s) => s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    const ago = (iso) => { if (!iso) return "never"; const s = Math.round((Date.now() - new Date(iso)) / 1000); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
+    v.innerHTML = `<div class="home-grid">
+      <div class="card hero span12"><div class="grow"><h2>Kondaas Call Switch</h2><div class="muted" id="h-sub">Loading…</div></div>
+        <span class="chip" id="h-switch"></span><span class="chip" id="h-cards"></span></div>
+      <div class="card span12"><div class="kpis" id="h-kpis"></div></div>
+      <div class="card span8"><h2>📱 App connectivity <span class="muted" id="h-on" style="font-weight:400"></span></h2><div class="phones" id="h-phones"></div>
+        <p class="muted" style="font-size:12px;margin:10px 0 0">A phone shows online while the app is open (it checks in every minute). Phones sign in at: <span id="h-addr"></span></p></div>
+      <div class="card span4"><h2>🕒 Shifts today</h2><div class="shifts" id="h-shifts" style="grid-template-columns:1fr"></div></div>
+      <div class="card span12"><h2>🔴 Live call wall <span class="muted" id="h-livecount" style="font-weight:400"></span></h2><div class="wall" id="h-wall"></div></div>
+      <div class="card span8 chart"><h2>Calls per hour (today)</h2><div id="h-hourly" style="max-width:820px"></div></div>
+      <div class="card span4 chart"><h2>Answered vs missed</h2><div id="h-donut"></div></div>
+      <div class="card span6"><h2>Switched calls by staff (today)</h2><div id="h-staff"></div></div>
+      <div class="card span6"><h2>What just happened</h2><div id="h-events" style="max-height:260px;overflow:auto"></div></div>
+    </div>`;
+    const cats = Cats.start(v);
+    let first = true, lastKpi = {};
+    const draw = async () => {
+      if (!v.isConnected || tab !== "home") return;
+      const d = await api("/api/overview");
+      const sw = d.switching;
+      $("#h-sub", v).textContent = `${new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })} · last check with Vonage ${sw.lastPollAt ? ago(sw.lastPollAt) : "—"}${sw.lastError ? " · ⚠ " + sw.lastError.slice(0, 80) : ""}`;
+      $("#h-switch", v).textContent = sw.enabled ? "● LIVE switching" : "◌ Dry run (watching only)";
+      $("#h-cards", v).textContent = `${d.cards.on} of ${d.cards.total} numbers switched on`;
+      const K = [["total", "Calls today", "#1d4ed8"], ["inbound", "Inbound", "#0ea5e9"], ["outbound", "Outbound", "#10b981"], ["answered", "Answered", "#12b76a"], ["missed", "Missed", "#ef4444"], ["switched", "Via the switch", "#7c3aed"], ["avg_talk_s", "Avg talk", "#f59e0b"]];
+      $("#h-kpis", v).innerHTML = K.map(([k, l, c]) => `<div class="kpi ${!first && lastKpi[k] !== d.kpi[k] ? "bump" : ""}" style="--c:${c}"><b>${k === "avg_talk_s" ? fmt(d.kpi[k]) : d.kpi[k]}</b><span>${l}</span></div>`).join("");
+      lastKpi = d.kpi;
+      const on = d.phones.filter((p) => p.online).length;
+      $("#h-on", v).textContent = `· ${on} of ${d.phones.length} online`;
+      $("#h-phones", v).innerHTML = d.phones.map((p) => `<div class="phone ${p.online ? "on" : ""}"><span class="dot"></span><div style="flex:1">
+        <b>${esc(p.name)}</b> <span class="muted" style="font-size:12px">ext ${esc(p.extension || "—")} · ${esc(p.status)}</span>
+        <small>${p.online ? "Online now" : p.last_seen ? "Last seen " + ago(p.last_seen) : "App never connected"}${p.first_seen_today ? " · first today " + new Date(p.first_seen_today).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}</small>
+        ${p.network ? `<span class="tag ${/wi-?fi/i.test(p.network) ? "wifi" : "mobile"}">${esc(p.network)}</span>` : ""}${p.version ? `<span class="tag ver">v${esc(p.version)}</span>` : ""}${p.device ? `<span class="tag">${esc(p.device)}</span>` : ""}${p.ip ? `<span class="tag">${esc(p.ip)}</span>` : ""}${p.requests_today ? `<span class="tag">${p.requests_today} checks today</span>` : ""}
+      </div></div>`).join("") || `<p class="muted">No staff phones yet.</p>`;
+      $("#h-addr", v).innerHTML = d.addresses.map((a) => `<span class="addr ${/192\.168\.3\./.test(a) ? "lan" : ""}">${esc(a)}</span>`).join("");
+      const hNow = new Date().getHours();
+      $("#h-shifts", v).innerHTML = d.shifts.map((s) => {
+        const now = s.from < s.to ? hNow >= s.from && hNow < s.to : hNow >= s.from || hNow < s.to;
+        return `<div class="shift ${now ? "now" : ""}" style="--c1:${s.key === "morning" ? "#fef3c7" : s.key === "evening" ? "#fde2e4" : "#e0e7ff"}">
+          <div>${s.emoji} <b>${s.label}</b> <span class="muted" style="font-size:12px">${String(s.from).padStart(2, "0")}:00–${String(s.to).padStart(2, "0")}:00${now ? " · now" : ""}</span></div>
+          <div style="font-size:13px">${s.total} calls · ${s.answered} answered · <span style="color:var(--bad)">${s.missed} missed</span> · ${s.switched} switched</div></div>`;
+      }).join("");
+      $("#h-livecount", v).textContent = `· ${d.live.length} now`;
+      $("#h-wall", v).innerHTML = d.live.map((c) => {
+        const ring = /ring|alert|init/i.test(c.status || "");
+        const secs = c.started ? Math.max(0, Math.round((Date.now() - c.started) / 1000)) : null;
+        return `<div class="lc ${ring ? "ringing" : String(c.direction).toLowerCase() === "outbound" ? "out" : ""}" data-started="${c.started || ""}">
+          <small>${String(c.direction).toLowerCase() === "inbound" ? "⬇ Incoming" : "⬆ Outgoing"} · ${esc(c.status || "")}</small>
+          <b data-timer>${secs === null ? "—" : fmt(secs)}</b><small>${esc(c.from || "")} → ${esc(c.to || "")}</small></div>`;
+      }).join("") || `<p class="muted">No calls right now. Quiet moment ☕</p>`;
+      // Hourly stacked bars
+      const max = Math.max(4, ...d.hourly.map((h) => h.inbound + h.outbound));
+      const W = 720, H = 200, bw = W / 24;
+      $("#h-hourly", v).innerHTML = `<svg viewBox="0 0 ${W} ${H + 24}">${d.hourly.map((h, i) => {
+        const hi = (h.inbound / max) * H, ho = (h.outbound / max) * H;
+        return `<g><title>${String(i).padStart(2, "0")}:00 · ${h.inbound} in · ${h.outbound} out · ${h.missed} missed</title>
+          <rect class="bar" x="${i * bw + 3}" y="${H - hi - ho}" width="${bw - 6}" height="${ho}" rx="3" fill="#10b981"/>
+          <rect class="bar" x="${i * bw + 3}" y="${H - hi}" width="${bw - 6}" height="${hi}" rx="3" fill="#0ea5e9"/>
+          ${h.missed ? `<circle cx="${i * bw + bw / 2}" cy="${H - hi - ho - 7}" r="4" fill="#ef4444"/>` : ""}
+          ${i % 3 === 0 ? `<text x="${i * bw + bw / 2}" y="${H + 16}" font-size="11" text-anchor="middle" fill="#667085">${i}</text>` : ""}
+          ${i === hNow ? `<rect x="${i * bw}" y="0" width="${bw}" height="${H}" fill="#1d4ed8" opacity=".06"/>` : ""}</g>`;
+      }).join("")}</svg><div class="legend"><span style="--c:#0ea5e9">Inbound</span><span style="--c:#10b981">Outbound</span><span style="--c:#ef4444">Missed (dot)</span></div>`;
+      // Donut
+      const a = d.kpi.answered, m = d.kpi.missed, tot = Math.max(1, a + m), C = 2 * Math.PI * 52;
+      $("#h-donut", v).innerHTML = `<svg viewBox="0 0 160 160" style="max-width:220px;margin:0 auto"><circle cx="80" cy="80" r="52" fill="none" stroke="#fee4e2" stroke-width="20"/>
+        <circle cx="80" cy="80" r="52" fill="none" stroke="#12b76a" stroke-width="20" stroke-linecap="round" stroke-dasharray="${(a / tot) * C} ${C}" transform="rotate(-90 80 80)" style="transition:stroke-dasharray 1s"/>
+        <text x="80" y="78" text-anchor="middle" font-size="26" font-weight="700" fill="#1d2230">${Math.round((a / tot) * 100)}%</text><text x="80" y="98" text-anchor="middle" font-size="11" fill="#667085">answered</text></svg>
+        <div class="legend" style="justify-content:center"><span style="--c:#12b76a">${a} answered</span><span style="--c:#fda29b">${m} missed</span></div>`;
+      const smax = Math.max(1, ...d.perStaff.map((p) => p.switched + p.tap));
+      $("#h-staff", v).innerHTML = d.perStaff.map((p) => `<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><b>${esc(p.name)}</b><span class="muted">${p.switched} incoming · ${p.tap} tap-to-call · ${fmt(p.talk_s)} talk</span></div>
+        <div class="segbar" style="margin:4px 0"><i style="width:${(p.switched / smax) * 100}%;background:#7c3aed"></i><i style="width:${(p.tap / smax) * 100}%;background:#10b981"></i></div></div>`).join("") || `<p class="muted">No switched calls yet today.</p>`;
+      $("#h-events", v).innerHTML = d.events.map((e) => `<div style="padding:5px 0;border-bottom:1px solid var(--line);font-size:13px"><span class="muted">${t(e.at.replace(" ", "T") + "Z")}</span> ${esc(e.message)}</div>`).join("");
+      cats.feed(d, first);
+      first = false;
+    };
+    await draw();
+    timer = setInterval(() => draw().catch(() => {}), 4000);
+    const tick = setInterval(() => {
+      if (!v.isConnected || tab !== "home") return clearInterval(tick);
+      v.querySelectorAll(".lc[data-started]").forEach((el) => { const s = Number(el.dataset.started); if (s) $("[data-timer]", el).textContent = fmt(Math.max(0, Math.round((Date.now() - s) / 1000))); });
+    }, 1000);
+  },
 
   async rollout(v) {
     const STAGE = {
@@ -492,6 +627,118 @@ function showLogin(ext, username, password) {
   $("#dlg").showModal();
   f.onsubmit = () => {};
 }
+
+
+// ---------- Sparkly falling cats, each carrying a piece of live data ----------
+const Cats = (() => {
+  let sky, btn, raf = 0, cats = [], seen = new Set(), on = true, statTimer = 0, lastData = null;
+  try { on = localStorage.getItem("cats") !== "off"; } catch { /* storage blocked */ }
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const catSvg = (c, c2) => `<svg width="70" height="66" viewBox="0 0 70 66">
+    <path d="M58 46 C70 40 68 26 60 24" stroke="${c}" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <ellipse cx="34" cy="46" rx="20" ry="15" fill="${c}"/>
+    <path d="M17 22 L20 6 L29 16 Z M51 22 L48 6 L39 16 Z" fill="${c}"/><path d="M20 11 L22 17 L26 15 Z M48 11 L46 17 L42 15 Z" fill="${c2}"/>
+    <circle cx="34" cy="26" r="16" fill="${c}"/>
+    <ellipse cx="28" cy="25" rx="2.6" ry="3.4" fill="#1d2230"/><ellipse cx="40" cy="25" rx="2.6" ry="3.4" fill="#1d2230"/>
+    <circle cx="29" cy="24" r="1" fill="#fff"/><circle cx="41" cy="24" r="1" fill="#fff"/>
+    <path d="M32 31 L34 33 L36 31" stroke="#1d2230" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+    <ellipse cx="24" cy="31" rx="3" ry="2" fill="${c2}" opacity=".7"/><ellipse cx="44" cy="31" rx="3" ry="2" fill="${c2}" opacity=".7"/>
+    <path d="M14 29 H23 M14 33 H23 M45 29 H54 M45 33 H54" stroke="#1d2230" stroke-width=".8" opacity=".5"/>
+    <ellipse cx="24" cy="58" rx="5" ry="3.5" fill="${c}"/><ellipse cx="44" cy="58" rx="5" ry="3.5" fill="${c}"/></svg>`;
+  const star = (col) => `<svg viewBox="0 0 10 10"><path d="M5 0 L6 4 L10 5 L6 6 L5 10 L4 6 L0 5 L4 4 Z" fill="${col}"/></svg>`;
+
+  function spawn(text, opts = {}) {
+    if (!on || !sky || reduce) return;
+    if (cats.length > 9) cats.shift().el.remove();
+    const hue = Math.floor(Math.random() * 360);
+    const c = `hsl(${hue} 80% 62%)`, c2 = `hsl(${(hue + 40) % 360} 90% 80%)`;
+    const el = document.createElement("div");
+    el.className = "cat";
+    el.style.setProperty("--cc", c);
+    el.innerHTML = catSvg(c, c2) + `<div class="bubble">${text}</div>` +
+      Array.from({ length: 4 }, (_, i) => `<span class="spark" style="left:${-10 + Math.random() * 90}px;top:${-10 + Math.random() * 80}px;animation-delay:${i * 0.3}s">${star(i % 2 ? "#facc15" : c2)}</span>`).join("");
+    sky.appendChild(el);
+    const W = innerWidth, cat = { el, x: 40 + Math.random() * Math.max(60, W - 280), y: -140 - Math.random() * 60, vy: 26 + Math.random() * 22, sway: Math.random() * Math.PI * 2, rot: (Math.random() - 0.5) * 16, hold: opts.hold || 0 };
+    el.onclick = () => pop(cat);
+    cats.push(cat);
+  }
+
+  function pop(cat) {
+    const r = cat.el.getBoundingClientRect();
+    for (let i = 0; i < 14; i++) {
+      const b = document.createElement("span");
+      b.className = "burst";
+      b.style.cssText = `left:${r.left + 35}px;top:${r.top + 30}px;background:hsl(${Math.random() * 360} 90% 60%);--dx:${(Math.random() - 0.5) * 160}px;--dy:${(Math.random() - 0.5) * 160}px`;
+      sky.appendChild(b);
+      setTimeout(() => b.remove(), 750);
+    }
+    cat.el.remove();
+    cats = cats.filter((x) => x !== cat);
+  }
+
+  let last = 0;
+  function frame(t) {
+    if (!sky || !sky.isConnected) { raf = 0; return; }
+    const dt = last ? Math.min(0.05, (t - last) / 1000) : 0;
+    last = t;
+    const H = innerHeight;
+    for (const c of [...cats]) {
+      c.y += c.vy * dt;
+      c.sway += dt * 1.4;
+      const x = c.x + Math.sin(c.sway) * 18;
+      c.el.style.transform = `translate(${x}px,${c.y}px) rotate(${c.rot + Math.sin(c.sway) * 6}deg)`;
+      if (c.y > H + 40) { c.el.remove(); cats = cats.filter((k) => k !== c); }
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  function statCat() {
+    const d = lastData;
+    if (!d) return;
+    const picks = [
+      ...d.shifts.map((s) => `${s.emoji} <b>${s.label} shift</b><br>${s.total} calls · ${s.answered} answered · ${s.missed} missed`),
+      `📞 <b>${d.kpi.total}</b> calls today<br>${d.kpi.inbound} in · ${d.kpi.outbound} out`,
+      `🔀 <b>${d.kpi.switched}</b> calls through the switch today`,
+      `📱 <b>${d.phones.filter((p) => p.online).length} of ${d.phones.length}</b> staff phones online`,
+      `🎧 Average talk <b>${Math.floor(d.kpi.avg_talk_s / 60)}:${String(d.kpi.avg_talk_s % 60).padStart(2, "0")}</b>`,
+      `✅ <b>${d.cards.on} of ${d.cards.total}</b> numbers switched on`,
+    ];
+    spawn(picks[Math.floor(Math.random() * picks.length)]);
+  }
+
+  function setOn(v) {
+    on = v;
+    try { localStorage.setItem("cats", v ? "on" : "off"); } catch { /* ignore */ }
+    if (btn) btn.textContent = on ? "🐱 Cats: on" : "🐱 Cats: off";
+    if (!on) { cats.forEach((c) => c.el.remove()); cats = []; }
+  }
+
+  return {
+    start(view) {
+      document.getElementById("catsky")?.remove();
+      document.querySelector(".catbtn")?.remove();
+      sky = Object.assign(document.createElement("div"), { id: "catsky" });
+      view.appendChild(sky);
+      btn = Object.assign(document.createElement("button"), { className: "catbtn" });
+      view.appendChild(btn);
+      btn.onclick = () => setOn(!on);
+      setOn(on);
+      cats = []; last = 0;
+      if (!raf) raf = requestAnimationFrame(frame);
+      clearInterval(statTimer);
+      statTimer = setInterval(() => { if (!sky.isConnected) return clearInterval(statTimer); statCat(); }, 9000);
+      return {
+        feed(d, first) {
+          lastData = d;
+          const fresh = d.events.filter((e) => !seen.has(e.id));
+          fresh.forEach((e) => seen.add(e.id));
+          if (first) { fresh.slice(0, 3).forEach((e, i) => setTimeout(() => spawn(esc(e.message.slice(0, 110))), i * 1500)); setTimeout(statCat, 4500); }
+          else fresh.reverse().forEach((e, i) => setTimeout(() => spawn(esc(e.message.slice(0, 110))), i * 900));
+        },
+      };
+    },
+  };
+})();
 
 function openForm(title, fields, onSave) {
   const f = $("#dlgForm");

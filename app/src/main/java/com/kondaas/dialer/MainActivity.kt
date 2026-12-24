@@ -104,6 +104,8 @@ class MainActivity : AppCompatActivity() {
         }
         refreshHeader()
         refreshLists()
+        beat.removeCallbacks(beatTask)
+        beat.postDelayed(beatTask, 60_000)
         thread {
             try {
                 val b = Api(store).bootstrap()
@@ -114,6 +116,20 @@ class MainActivity : AppCompatActivity() {
                 if (e.status == 401) runOnUiThread { signOut() }
             } catch (_: Exception) { /* switch not reachable right now; cached data stays */ }
         }
+    }
+
+    // Check in with the switch every minute while the app is open, so the dashboard shows this phone online.
+    private val beat = Handler(Looper.getMainLooper())
+    private val beatTask = object : Runnable {
+        override fun run() {
+            thread { try { Api(store).ping() } catch (_: Exception) {} }
+            beat.postDelayed(this, 60_000)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        beat.removeCallbacks(beatTask)
     }
 
     override fun onDestroy() {
