@@ -6,7 +6,7 @@ import { addLog, db, nowIso, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
 import { ensureRuleForStaff, ruleMembers, setMembers } from "./routing";
 import { notePresence, overview } from "./overview";
-import { last10, mask, sameNumber, toE164 } from "./phone";
+import { didText, last10, mask, sameNumber, toE164 } from "./phone";
 import { missedNotReturned, syncState } from "./sync";
 import { vonage, VonageError } from "./vonage";
 
@@ -176,7 +176,7 @@ route("GET", "/api/vonage/extensions", ADMIN, async () => {
         extension: e.extension_number,
         name: [user.first_name, user.last_name].filter(Boolean).join(" ") || user.login_name || "",
         login: user.login_name ?? null,
-        number: (e.dids ?? [])[0] ?? e.caller_id ?? null,
+        number: didText((e.dids ?? [])[0]) ?? didText(e.caller_id),
       };
     }),
   );
@@ -373,11 +373,15 @@ route("GET", "/api/rollout", ADMIN, () => {
   return json({ stages: STAGES, rows, lastTouched: last ? { extension: last.extension, at: last.updated_at, by: last.updated_by, stage: last.stage } : null });
 });
 
+let reloadedOnce = false;
 /** Extensions to pick from when adding staff: cached from Vonage (loaded on first use or with ?refresh=1). */
 route("GET", "/api/extension-choices", ADMIN, async (req, _p, u) => {
   const refresh = new URL(req.url).searchParams.get("refresh") === "1";
   const count = (db.query("SELECT COUNT(*) n FROM rollout").get() as { n: number }).n;
-  if (refresh || count === 0) {
+  const blanks = (db.query("SELECT COUNT(*) n FROM rollout WHERE number IS NULL").get() as { n: number }).n;
+  // Reload once per run if numbers are missing (e.g. after the [object Object] clean-up).
+  if (refresh || count === 0 || (blanks > 0 && !reloadedOnce)) {
+    reloadedOnce = true;
     try { await syncExtensions(u!.username); } catch (e) { if (count === 0) return fail(502, `Couldn't load extensions from Vonage: ${e}`); }
   }
   const users = db.query("SELECT extension, name FROM staff WHERE extension IS NOT NULL AND active = 1").all() as { extension: string; name: string }[];
@@ -392,14 +396,14 @@ async function syncExtensions(actor: string) {
   let added = 0;
   const up = db.query(
     `INSERT INTO rollout(extension, name, login, number, source) VALUES (?,?,?,?, 'vonage')
-     ON CONFLICT(extension) DO UPDATE SET name = excluded.name, login = excluded.login, number = COALESCE(excluded.number, rollout.number)`,
+     ON CONFLICT(extension) DO UPDATE SET name = excluded.name, login = excluded.login, number = COALESCE(excluded.number, CASE WHEN rollout.number LIKE '%object%' THEN NULL ELSE rollout.number END)`,
   );
   for (const e of ext) {
     const user: any = byUser.get(e.user?.id ?? e.user) ?? e.user ?? {};
     const extension = String(e.extension_number ?? "").trim();
     if (!extension) continue;
     const before = db.query("SELECT 1 FROM rollout WHERE extension = ?").get(extension);
-    const num = (e.dids ?? [])[0] ?? null;
+    const num = didText((e.dids ?? [])[0]);
     up.run(extension, [user.first_name, user.last_name].filter(Boolean).join(" ") || user.login_name || null, user.login_name ?? null, num ? toE164(String(num)) ?? String(num) : null);
     if (!before) added++;
   }

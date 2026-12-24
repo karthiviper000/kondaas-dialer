@@ -21,6 +21,12 @@ for (const sql of [
   try { db.exec(sql); } catch { /* column already there */ }
 }
 
+// Clean up numbers saved as "[object Object]" by v3.3–v3.6 (Vonage sends numbers as objects).
+try {
+  db.exec("UPDATE rollout SET number = NULL WHERE number LIKE '%object%'");
+  db.exec("UPDATE staff SET vonage_number = NULL WHERE vonage_number LIKE '%object%'");
+} catch { /* tables may not exist yet on a brand-new install */ }
+
 export function ruleMembers(ruleId: number): Staff[] {
   return db
     .query("SELECT s.* FROM rule_staff rs JOIN staff s ON s.id = rs.staff_id WHERE rs.rule_id = ? ORDER BY rs.position, s.id")

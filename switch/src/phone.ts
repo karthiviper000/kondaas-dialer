@@ -32,3 +32,22 @@ export function forVonage(e164: string, format: "digits" | "plus" | "national"):
 }
 
 export const mask = (n: unknown) => String(n ?? "").replace(/\d(?=\d{4})/g, "•");
+
+
+/**
+ * Vonage gives an extension's numbers as plain strings in some answers and as objects
+ * ({ phone_number, custom_tag }) in others. Returns the number as text either way.
+ */
+export function didText(x: unknown): string | null {
+  if (x == null) return null;
+  if (typeof x === "string" || typeof x === "number") return String(x).trim() || null;
+  if (typeof x === "object") {
+    const o = x as Record<string, unknown>;
+    for (const k of ["phone_number", "number", "did", "e164", "value", "caller_id"]) {
+      const v = o[k];
+      if (typeof v === "string" || typeof v === "number") return String(v).trim() || null;
+    }
+    for (const v of Object.values(o)) if (typeof v === "string" && /\d{7,}/.test(v)) return v.trim();
+  }
+  return null;
+}
