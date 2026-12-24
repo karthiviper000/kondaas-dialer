@@ -1,7 +1,10 @@
 <resources>
-    <style name="Theme.Dialer" parent="Theme.AppCompat.DayNight.DarkActionBar">
-        <item name="colorPrimary">#1D4ED8</item>
-        <item name="colorPrimaryDark">#1E3A8A</item>
-        <item name="colorAccent">#1D4ED8</item>
+    <style name="Theme.Dialer" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/k_primary</item>
+        <item name="colorPrimaryVariant">@color/k_primary_dark</item>
+        <item name="colorSecondary">@color/k_accent</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="android:statusBarColor">@color/k_primary_dark</item>
+        <item name="android:windowBackground">@color/k_bg</item>
     </style>
 </resources>

@@ -147,6 +147,36 @@ class Api(private val store: Store) {
 
     fun bootstrap(): JSONObject = request("GET", "/api/app/bootstrap")
 
+    fun recordings(): JSONObject = request("GET", "/api/app/recordings", null, 15000)
+
+    /** Downloads a file from the switch (over Wi-Fi when connected) into `out`. */
+    fun download(path: String, out: java.io.File) {
+        fun once() {
+            val url = URL(store.server + path)
+            val wifi = Net.wifiNetwork(store.context)
+            val conn = (if (wifi != null) wifi.openConnection(url) else url.openConnection()) as HttpURLConnection
+            conn.connectTimeout = 10000
+            conn.readTimeout = 60000
+            store.token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+            val status = conn.responseCode
+            if (status !in 200..299) {
+                val text = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                conn.disconnect()
+                throw ApiException(status, try { JSONObject(text).optString("error") } catch (e: Exception) { "" }.ifEmpty { "Server error $status" })
+            }
+            val tmp = java.io.File(out.parentFile, out.name + ".part")
+            conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            conn.disconnect()
+            tmp.renameTo(out)
+        }
+        try { once() } catch (e: java.io.IOException) {
+            val found = Net.findServer(store.context, Net.candidates(store.server)) ?: throw e
+            if (found == store.server) throw e
+            store.server = found
+            once()
+        }
+    }
+
     fun setStatus(status: String): JSONObject = request("POST", "/api/app/status", JSONObject().put("status", status))
 
     fun callback(customer: String): JSONObject = request("POST", "/api/app/call", JSONObject().put("customer", customer), 15000)

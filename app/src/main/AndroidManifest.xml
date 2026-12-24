@@ -3,7 +3,7 @@
 
     <uses-feature android:name="android.hardware.telephony" android:required="true" />
 
-    <!-- Internet is used only by admins signing in; staff calls use the phone line. -->
+    <!-- Internet/Wi-Fi: only for the small tap-to-call request and recordings; calls use the phone line. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Place calls straight to the call screen (no keypad). -->
@@ -32,6 +32,8 @@
         </activity>
 
         <activity android:name=".LoginActivity" android:exported="false" />
+        <activity android:name=".CallStatusActivity" android:exported="false"
+            android:excludeFromRecents="true" android:launchMode="singleTop" />
 
         <receiver android:name=".IncomingCallReceiver" android:exported="true">
             <intent-filter>

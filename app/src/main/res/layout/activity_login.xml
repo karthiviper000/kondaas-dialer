@@ -1,26 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent">
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true"
+    android:background="@color/k_bg">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:padding="24dp">
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/app_name" android:textSize="24sp" android:textStyle="bold"
-            android:layout_marginBottom="4dp"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="Staff phones: tap Set up without internet. Sign-in with the switch address is only for admins."
-            android:layout_marginBottom="24dp"/>
-        <EditText android:id="@+id/server" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="Switch address" android:inputType="textUri"/>
-        <EditText android:id="@+id/username" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="Username" android:inputType="text"/>
-        <EditText android:id="@+id/password" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="Password" android:inputType="textPassword"/>
-        <Button android:id="@+id/signIn" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" android:text="Sign in"/>
-        <Button android:id="@+id/offline" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:text="Set up without internet (staff phones)"
-            style="?android:attr/borderlessButtonStyle"/>
-        <TextView android:id="@+id/error" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" android:textColor="#B42318"/>
+        android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="@color/k_primary" android:paddingStart="28dp"
+            android:paddingEnd="28dp" android:paddingTop="56dp" android:paddingBottom="36dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="KONDAAS" android:textColor="#FFFFFF" android:textSize="30sp" android:textStyle="bold"
+                android:letterSpacing="0.12"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Dialer" android:textColor="#CCFFFFFF" android:textSize="18sp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="14dp" android:textColor="#CCFFFFFF"
+                android:text="Customers always see the company number. Your own number stays private."/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="24dp">
+            <EditText android:id="@+id/server" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:hint="Office switch address" android:inputType="textUri" android:textSize="14sp"/>
+            <EditText android:id="@+id/username" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:hint="Username" android:inputType="text"/>
+            <EditText android:id="@+id/password" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:hint="Password" android:inputType="textPassword"/>
+            <Button android:id="@+id/signIn" android:layout_width="match_parent" android:layout_height="56dp"
+                android:layout_marginTop="20dp" android:text="Sign in" android:textAllCaps="false" android:textSize="16sp"/>
+            <Button android:id="@+id/offline" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:text="Connection check" android:textAllCaps="false"
+                style="@style/Widget.MaterialComponents.Button.TextButton"/>
+            <TextView android:id="@+id/error" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:textColor="@color/k_muted"/>
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

@@ -1,0 +1,13 @@
+<resources>
+    <!-- Placeholder Kondaas palette (solar green + amber). Swap for the official brand colours. -->
+    <color name="k_primary">#0F766E</color>
+    <color name="k_primary_dark">#115E59</color>
+    <color name="k_accent">#F59E0B</color>
+    <color name="k_call">#16A34A</color>
+    <color name="k_bg">#F4F7F6</color>
+    <color name="k_card">#FFFFFF</color>
+    <color name="k_ink">#0F172A</color>
+    <color name="k_muted">#64748B</color>
+    <color name="k_line">#E2E8F0</color>
+    <color name="k_bad">#DC2626</color>
+</resources>
