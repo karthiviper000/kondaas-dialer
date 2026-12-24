@@ -408,8 +408,8 @@ async function syncExtensions(actor: string) {
     if (!before) added++;
   }
   // Link staff already set up by hand (same extension) so earlier work shows as done.
-  db.exec(`UPDATE rollout SET staff_id = (SELECT id FROM staff WHERE staff.extension = rollout.extension AND staff.role = 'staff' ORDER BY id LIMIT 1)
-           WHERE staff_id IS NULL AND EXISTS (SELECT 1 FROM staff WHERE staff.extension = rollout.extension AND staff.role = 'staff')`);
+  db.exec(`UPDATE rollout SET staff_id = (SELECT id FROM staff WHERE staff.extension = rollout.extension AND staff.role IN ('staff','lead') ORDER BY id LIMIT 1)
+           WHERE staff_id IS NULL AND EXISTS (SELECT 1 FROM staff WHERE staff.extension = rollout.extension AND staff.role IN ('staff','lead'))`);
   db.exec(`UPDATE rollout SET stage = 'sim_added' WHERE stage = 'not_started' AND staff_id IN (SELECT id FROM staff WHERE mobile IS NOT NULL)`);
   addLog("audit", `Rollout list refreshed from Vonage: ${ext.length} extensions, ${added} new`, null, actor);
   return { total: ext.length, added };
