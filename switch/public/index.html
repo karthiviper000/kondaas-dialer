@@ -509,15 +509,21 @@ function openForm(title, fields, onSave) {
   };
 }
 
-function staffForm(s) {
+async function staffForm(s) {
+  // Extensions come from Vonage: pick one and its company number fills in by itself.
+  let ext = [];
+  try { ext = await api("/api/extension-choices"); } catch (e) { toast(e.message, true); }
+  const extOpts = [["", ext.length ? "— Choose a Vonage extension —" : "— Couldn't load extensions —"],
+    ...ext.map((x) => [x.extension, `${x.extension} · ${x.name || "no user"}${x.number ? " · " + x.number : ""}${x.used_by.length && x.extension !== s?.extension ? "  (used by " + x.used_by.join(", ") + ")" : ""}`])];
+  if (s?.extension && !ext.some((x) => x.extension === s.extension)) extOpts.push([s.extension, `${s.extension} (not in Vonage list)`]);
   openForm(s ? `Edit ${s.name}` : "Add staff", [
+    { name: "extension", label: "Vonage extension", type: "select", value: s?.extension ?? "", options: extOpts, help: "Picking one fills in the company number below." },
     { name: "name", label: "Name", value: s?.name },
     ...(s ? [] : [{ name: "username", label: "Username (for the app)" }]),
     { name: "password", label: s ? "New password (leave empty to keep)" : "Password", type: "password" },
     { name: "role", label: "Role", type: "select", value: s?.role || "staff", options: [["staff", "Staff (app only)"], ["lead", "Team lead"], ["admin", "Admin"]] },
     { name: "team", label: "Team", value: s?.team },
-    { name: "extension", label: "Vonage extension", value: s?.extension, placeholder: "464" },
-    { name: "vonage_number", label: "Vonage number (what customers see)", value: s?.vonage_number, placeholder: "0892587 1393" },
+    { name: "vonage_number", label: "Vonage number (what customers see)", value: s?.vonage_number, placeholder: "filled in from the extension" },
     { name: "mobile", label: "Personal SIM (calls are sent here)", value: s?.mobile, placeholder: "92458 05131" },
     ...(s ? [{ name: "active", label: "Active", type: "select", value: s.active, options: [[1, "Active"], [0, "Left / disabled"]] }] : []),
   ], async (d) => {
@@ -525,6 +531,18 @@ function staffForm(s) {
     if (s) await api(`/api/staff/${s.id}`, { method: "PUT", body: d });
     else await api("/api/staff", { method: "POST", body: d });
   });
+  const f = $("#dlgForm"), sel = f.querySelector('[name="extension"]'), num = f.querySelector('[name="vonage_number"]'), nm = f.querySelector('[name="name"]'), un = f.querySelector('[name="username"]');
+  const reload = Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: "↻ Reload from Vonage", style: "margin-top:4px;font-size:12px;padding:3px 8px" });
+  sel.parentElement.appendChild(reload);
+  reload.onclick = async () => { reload.disabled = true; reload.textContent = "Loading…"; try { await api("/api/extension-choices?refresh=1"); $("#dlg").close(); staffForm(s); } catch (e) { toast(e.message, true); reload.disabled = false; reload.textContent = "↻ Reload from Vonage"; } };
+  sel.onchange = () => {
+    const x = ext.find((e) => e.extension === sel.value);
+    if (!x) return;
+    if (x.number) { num.value = x.number; num.animate([{ background: "#fef0c7" }, { background: "#fff" }], { duration: 900 }); }
+    if (nm && !nm.value && x.name) nm.value = x.name.replace(/\s+(TN|KL)?\s*TELESALES.*$/i, "").trim() || x.name;
+    if (un && !un.value) un.value = `ext${x.extension}`;
+    if (x.used_by.length && x.extension !== s?.extension) toast(`Ext ${x.extension} is already used by ${x.used_by.join(", ")}; this person joins its incoming-calls list as a backup`);
+  };
 }
 
 function ruleForm(r) {

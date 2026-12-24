@@ -370,8 +370,20 @@ route("GET", "/api/rollout", ADMIN, () => {
   return json({ stages: STAGES, rows, lastTouched: last ? { extension: last.extension, at: last.updated_at, by: last.updated_by, stage: last.stage } : null });
 });
 
-/** Pull every extension and its number from Vonage; keeps stages, SIMs and notes already entered. */
-route("POST", "/api/rollout/sync", ADMIN, async (_r, _p, u) => {
+/** Extensions to pick from when adding staff: cached from Vonage (loaded on first use or with ?refresh=1). */
+route("GET", "/api/extension-choices", ADMIN, async (req, _p, u) => {
+  const refresh = new URL(req.url).searchParams.get("refresh") === "1";
+  const count = (db.query("SELECT COUNT(*) n FROM rollout").get() as { n: number }).n;
+  if (refresh || count === 0) {
+    try { await syncExtensions(u!.username); } catch (e) { if (count === 0) return fail(502, `Couldn't load extensions from Vonage: ${e}`); }
+  }
+  const users = db.query("SELECT extension, name FROM staff WHERE extension IS NOT NULL AND active = 1").all() as { extension: string; name: string }[];
+  const rows = (db.query("SELECT extension, name, number FROM rollout ORDER BY CAST(extension AS INTEGER), extension").all() as { extension: string; name: string | null; number: string | null }[])
+    .map((r) => ({ ...r, used_by: users.filter((x) => x.extension === r.extension).map((x) => x.name) }));
+  return json(rows);
+});
+
+async function syncExtensions(actor: string) {
   const [ext, users] = await Promise.all([vonage.extensions(), vonage.users()]);
   const byUser = new Map(users.map((x: any) => [x.id, x]));
   let added = 0;
@@ -392,9 +404,12 @@ route("POST", "/api/rollout/sync", ADMIN, async (_r, _p, u) => {
   db.exec(`UPDATE rollout SET staff_id = (SELECT id FROM staff WHERE staff.extension = rollout.extension AND staff.role = 'staff' ORDER BY id LIMIT 1)
            WHERE staff_id IS NULL AND EXISTS (SELECT 1 FROM staff WHERE staff.extension = rollout.extension AND staff.role = 'staff')`);
   db.exec(`UPDATE rollout SET stage = 'sim_added' WHERE stage = 'not_started' AND staff_id IN (SELECT id FROM staff WHERE mobile IS NOT NULL)`);
-  addLog("audit", `Rollout list refreshed from Vonage: ${ext.length} extensions, ${added} new`, null, u!.username);
-  return json({ total: ext.length, added });
-});
+  addLog("audit", `Rollout list refreshed from Vonage: ${ext.length} extensions, ${added} new`, null, actor);
+  return { total: ext.length, added };
+}
+
+/** Pull every extension and its number from Vonage; keeps stages, SIMs and notes already entered. */
+route("POST", "/api/rollout/sync", ADMIN, async (_r, _p, u) => json(await syncExtensions(u!.username)));
 
 /** Add a line by hand (e.g. if Vonage can't be reached). */
 route("POST", "/api/rollout", ADMIN, async (req, _p, u) => {
