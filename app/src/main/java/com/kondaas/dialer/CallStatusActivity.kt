@@ -134,6 +134,14 @@ class CallStatusActivity : AppCompatActivity() {
     }
 
     private fun request() {
+        if (Dialer.inCall(this)) {
+            stopPulse()
+            setStep(0, State.FAILED)
+            message.text = "You are already on a call. End it first, then tap Call again."
+            button.text = "Try again"
+            button.setOnClickListener { recreate() }
+            return
+        }
         setStep(0, State.ACTIVE)
         message.text = "Sending the customer's number to the office…"
         thread {
@@ -158,17 +166,14 @@ class CallStatusActivity : AppCompatActivity() {
     private fun dialOffice(dial: String) {
         setStep(1, State.ACTIVE)
         message.text = "Calling the office line… the switch will connect you to the customer."
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (isFinishing) return@postDelayed
-            try {
-                startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(dial))))
-                dialled = true
-                setStep(1, State.DONE)
-                setStep(2, State.ACTIVE)
-            } catch (e: Exception) {
-                fail(e)
-            }
-        }, 700)
+        try {
+            Dialer.call(this, dial)
+            dialled = true
+            setStep(1, State.DONE)
+            setStep(2, State.ACTIVE)
+        } catch (e: Exception) {
+            fail(e)
+        }
     }
 
     private fun fail(e: Exception) {
