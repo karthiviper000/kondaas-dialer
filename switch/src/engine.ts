@@ -171,11 +171,17 @@ async function attempt(t: Tracked, calls: LiveCall[]) {
     return;
   }
   try {
-    // Tell Vonage which number to show on the staff phone: the customer's own number first (so staff
-    // know who is calling), else the company number. Without a "from", Vonage accepted the move of a
-    // ringing call but never rang the mobile (24 Dec test).
-    const company = s.vonage_number || (db.query("SELECT number FROM rollout WHERE extension = ?").get(t.rule.match_number) as { number: string } | null)?.number || "";
-    const how = await vonage.redirect(t.callId, { type: "pstn", destination: s.mobile! }, [t.customer ?? "", company].filter(Boolean));
+    // "from" tells Vonage WHICH SIDE of the call to replace, not what number to show. For a customer
+    // calling a company number, the side to replace is the company number (the extension); the customer
+    // stays on the line and the staff mobile takes the company side. (Sending the customer's number
+    // dropped the customer and connected the desk to the mobile – 24 Dec 5 PM test.)
+    // Same as tap-to-call, which replaces the company side with the customer.
+    const company =
+      (db.query("SELECT number FROM rollout WHERE extension = ?").get(t.rule.match_number) as { number: string } | null)?.number ||
+      ruleMembers(t.rule.id).find((m) => m.extension === t.rule.match_number && m.vonage_number)?.vonage_number ||
+      s.vonage_number || "";
+    if (!company) addLog("warn", `${t.rule.name}: no company number known for ext ${t.rule.match_number}; moving without "from"`, { callId: t.callId });
+    const how = await vonage.redirect(t.callId, { type: "pstn", destination: s.mobile! }, company || undefined);
     addLog("switch", `${t.rule.name}: call from ${mask(t.customer)} → ${s.name} (${mask(s.mobile)}) – ${pick.reason} [${how}]`, { callId: t.callId });
   } catch (e) {
     addLog("error", `Redirect to ${s.name} failed: ${e}`, { callId: t.callId });
