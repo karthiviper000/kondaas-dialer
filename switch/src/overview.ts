@@ -88,7 +88,7 @@ export function overview() {
   const pres = new Map((db.query("SELECT * FROM app_presence").all() as any[]).map((p) => [p.staff_id, p]));
   const now = Date.now();
   const phones = staff
-    .filter((s) => s.role === "staff")
+    .filter((s) => s.role !== "admin")
     .map((s) => {
       const p = pres.get(s.id);
       const seen = p ? now - new Date(p.last_seen).getTime() : null;

@@ -508,7 +508,7 @@ const VIEWS = {
     const on = d.rules.filter((r) => r.enabled).length;
     v.innerHTML = `
       <div class="card"><h2 style="margin:0">Incoming calls</h2>
-        <p class="muted" style="margin:6px 0 0">Each extension is set up by itself when you add a staff member with that extension. Switch a card <b>On</b> and, when the desk can't take a customer call, it rings the people listed on their own phones. Cards that are <b>Off</b> keep the normal Vonage routing. ${on} of ${d.rules.length} on.</p></div>
+        <p class="muted" style="margin:6px 0 0">Each extension is set up by itself when you add a staff member or team lead with that extension. Switch a card <b>On</b> and, when the desk can't take a customer call, it rings the people listed on their own phones. Cards that are <b>Off</b> keep the normal Vonage routing. ${on} of ${d.rules.length} on.</p></div>
       <div class="rgrid">${d.rules.map((r, i) => {
         const num = r.company_number || r.members[0]?.vonage_number || "";
         const others = d.staff.filter((s) => !r.members.some((m) => m.id === s.id));

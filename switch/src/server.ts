@@ -269,7 +269,7 @@ const STRATEGIES = ["ordered", "in_turn", "least_busy", "sticky_then_in_turn"];
 
 route("GET", "/api/routing", LEADS, () => {
   const rules = db.query("SELECT * FROM rules ORDER BY CAST(match_number AS INTEGER), match_number").all() as Rule[];
-  const staff = (db.query("SELECT * FROM staff WHERE role = 'staff' AND active = 1 ORDER BY name").all() as Staff[]).map(publicStaff);
+  const staff = (db.query("SELECT * FROM staff WHERE role IN ('staff','lead') AND active = 1 ORDER BY name").all() as Staff[]).map(publicStaff);
   const numbers = new Map((db.query("SELECT extension, number, name FROM rollout").all() as { extension: string; number: string | null; name: string | null }[]).map((r) => [r.extension, r]));
   return json({
     staff,

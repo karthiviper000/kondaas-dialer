@@ -43,7 +43,7 @@ export function setMembers(ruleId: number, staffIds: number[]) {
 /** Make sure the staff member's extension has a rule and that they are on it. Returns the rule id. */
 export function ensureRuleForStaff(staffId: number, actor?: string): number | null {
   const s = db.query("SELECT * FROM staff WHERE id = ?").get(staffId) as Staff | null;
-  if (!s || s.role !== "staff" || !s.extension || !s.active) return null;
+  if (!s || s.role === "admin" || !s.extension || !s.active) return null; // staff and team leads take calls
   const ext = String(s.extension).trim();
   let rule = db.query("SELECT id FROM rules WHERE match_number = ?").get(ext) as { id: number } | null;
   if (!rule) {
@@ -66,7 +66,7 @@ export function ensureRuleForStaff(staffId: number, actor?: string): number | nu
 
 /** On start: every staff member with an extension gets routing set up (nothing is switched on). */
 export function syncRouting() {
-  const staff = db.query("SELECT id FROM staff WHERE role = 'staff' AND extension IS NOT NULL AND active = 1").all() as { id: number }[];
+  const staff = db.query("SELECT id FROM staff WHERE role IN ('staff','lead') AND extension IS NOT NULL AND active = 1").all() as { id: number }[];
   for (const s of staff) ensureRuleForStaff(s.id);
   // Rules made by hand earlier with an owner but no list: put the owner on the list.
   const bare = db.query("SELECT id, owner_staff_id FROM rules WHERE id NOT IN (SELECT rule_id FROM rule_staff) AND owner_staff_id IS NOT NULL").all() as { id: number; owner_staff_id: number }[];
