@@ -4,6 +4,7 @@ import { createSession, dropSession, hashPassword, publicStaff, sessionUser, ver
 import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
 import { addLog, db, nowIso, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
+import { ensureRuleForStaff, ruleMembers, setMembers } from "./routing";
 import { last10, mask, sameNumber, toE164 } from "./phone";
 import { missedNotReturned, syncState } from "./sync";
 import { vonage, VonageError } from "./vonage";
@@ -128,6 +129,7 @@ route("POST", "/api/staff", ADMIN, async (req, _p, u) => {
         "available",
       );
     addLog("audit", `Created staff ${b.username}`, null, u!.username);
+    ensureRuleForStaff(Number(r.lastInsertRowid), u!.username);
     return json({ id: Number(r.lastInsertRowid) });
   } catch (e) {
     return fail(409, String(e).includes("UNIQUE") ? "Username or mobile already used" : String(e));
@@ -158,6 +160,7 @@ route("PUT", "/api/staff/:id", LEADS, async (req, p, u) => {
   }
   if (b.password) db.query("DELETE FROM sessions WHERE staff_id = ?").run(s.id);
   addLog("audit", `Updated staff ${s.username}: ${Object.keys(fields).filter((k) => k !== "password_hash").join(", ")}${b.password ? ", password" : ""}`, null, u!.username);
+  ensureRuleForStaff(s.id, u!.username);
   return json({ ok: true });
 });
 route("GET", "/api/vonage/extensions", ADMIN, async () => {
@@ -256,6 +259,62 @@ route("GET", "/api/recordings/:id/audio", LEADS, async (req, p, u) => {
 route("GET", "/api/log", ADMIN, (req) => {
   const level = new URL(req.url).searchParams.get("level");
   return json(db.query(`SELECT * FROM log ${level ? "WHERE level = ?" : ""} ORDER BY id DESC LIMIT 500`).all(...(level ? [level] : [])));
+});
+
+// ---------- incoming calls, the simple way: one card per extension ----------
+const STRATEGIES = ["ordered", "in_turn", "least_busy", "sticky_then_in_turn"];
+
+route("GET", "/api/routing", LEADS, () => {
+  const rules = db.query("SELECT * FROM rules ORDER BY CAST(match_number AS INTEGER), match_number").all() as Rule[];
+  const staff = (db.query("SELECT * FROM staff WHERE role = 'staff' AND active = 1 ORDER BY name").all() as Staff[]).map(publicStaff);
+  const numbers = new Map((db.query("SELECT extension, number, name FROM rollout").all() as { extension: string; number: string | null; name: string | null }[]).map((r) => [r.extension, r]));
+  return json({
+    staff,
+    rules: rules.map((r) => ({
+      ...r,
+      company_number: numbers.get(r.match_number)?.number ?? null,
+      vonage_user: numbers.get(r.match_number)?.name ?? null,
+      members: ruleMembers(r.id).map(publicStaff),
+    })),
+  });
+});
+
+route("PUT", "/api/routing/:id", ADMIN, async (req, p, u) => {
+  const r = db.query("SELECT * FROM rules WHERE id = ?").get(p.id!) as Rule | null;
+  if (!r) return fail(404, "Not found");
+  const b = await body(req);
+  const said: string[] = [];
+  if ("enabled" in b) {
+    db.query("UPDATE rules SET enabled = ? WHERE id = ?").run(b.enabled ? 1 : 0, r.id);
+    said.push(b.enabled ? "switched ON" : "switched OFF");
+  }
+  if (b.strategy && STRATEGIES.includes(b.strategy)) {
+    db.query("UPDATE rules SET strategy = ? WHERE id = ?").run(b.strategy, r.id);
+    said.push(`order: ${b.strategy}`);
+  }
+  if (b.ring_seconds && [10, 15, 20, 25, 30, 45, 60].includes(Number(b.ring_seconds))) {
+    db.query("UPDATE rules SET ring_seconds = ? WHERE id = ?").run(Number(b.ring_seconds), r.id);
+    said.push(`ring ${b.ring_seconds}s`);
+  }
+  if (["desk_first", "away", "always"].includes(b.when_mode)) {
+    db.query("UPDATE rules SET when_mode = ? WHERE id = ?").run(b.when_mode, r.id);
+    said.push(`when: ${b.when_mode}`);
+  }
+  if (b.desk_seconds && [5, 10, 15, 20, 25, 30].includes(Number(b.desk_seconds))) {
+    db.query("UPDATE rules SET desk_seconds = ? WHERE id = ?").run(Number(b.desk_seconds), r.id);
+    said.push(`desk ${b.desk_seconds}s`);
+  }
+  if (b.fallback === "extension" || b.fallback === "none") {
+    db.query("UPDATE rules SET fallback_type = ?, fallback_target = ? WHERE id = ?").run(b.fallback, b.fallback === "extension" ? r.match_number : null, r.id);
+    said.push(b.fallback === "extension" ? "unanswered: back to the extension" : "unanswered: leave it");
+  }
+  if (Array.isArray(b.members)) {
+    const ids = b.members.map(Number).filter((id: number) => db.query("SELECT 1 FROM staff WHERE id = ? AND active = 1").get(id));
+    setMembers(r.id, ids);
+    said.push(`people: ${ids.length}`);
+  }
+  addLog("audit", `Incoming calls ext ${r.match_number}: ${said.join(", ") || "no change"}`, null, u!.username);
+  return json({ ok: true });
 });
 
 // ---------- rollout: switching numbers over one by one ----------
@@ -416,6 +475,7 @@ route("PUT", "/api/rollout/:ext", ADMIN, async (req, p, u) => {
     db.query("UPDATE rollout SET notes = ? WHERE extension = ?").run(b.notes || null, r.extension);
     changes.push("notes");
   }
+  if (staffId) ensureRuleForStaff(staffId, u!.username);
   db.query("UPDATE rollout SET updated_at = ?, updated_by = ? WHERE extension = ?").run(nowIso(), u!.username, r.extension);
   addLog("audit", `Rollout ext ${r.extension}: ${changes.join(", ") || "touched"}`, null, u!.username);
   const row = rolloutRows().find((x) => x.extension === r.extension);

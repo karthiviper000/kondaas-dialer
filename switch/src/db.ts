@@ -143,7 +143,7 @@ export type Rule = {
   id: number;
   name: string;
   match_number: string;
-  strategy: "in_turn" | "least_busy" | "sticky_then_in_turn" | "owner_first";
+  strategy: "ordered" | "in_turn" | "least_busy" | "sticky_then_in_turn" | "owner_first";
   team: string | null;
   owner_staff_id: number | null;
   ring_seconds: number;
@@ -153,6 +153,8 @@ export type Rule = {
   office_hours: string | null;
   enabled: number;
   rr_pointer: number;
+  when_mode?: "desk_first" | "away" | "always";
+  desk_seconds?: number;
 };
 
 export const nowIso = () => new Date().toISOString();

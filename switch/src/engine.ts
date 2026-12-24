@@ -8,6 +8,7 @@
 import { config } from "./config";
 import { addLog, db, nowIso, type Rule, type Staff } from "./db";
 import { last10, mask, sameNumber, toE164 } from "./phone";
+import { ruleMembers } from "./routing";
 import { pickStaff, withinOfficeHours } from "./strategy";
 import { vonage, type LiveCall } from "./vonage";
 
@@ -21,6 +22,7 @@ type Tracked = {
   redirectedAt: number;
   answered: boolean;
   done: boolean; // no more switching for this call (answered, fallback, or given up)
+  deskUntil?: number; // desk_first: the desk/app rings on its own until this time
 };
 
 const tracked = new Map<string, Tracked>();
@@ -124,7 +126,9 @@ export function ruleFor(c: LiveCall, rs: Rule[]): Rule | undefined {
 }
 
 async function attempt(t: Tracked, calls: LiveCall[]) {
-  const staff = allStaff();
+  // A rule with a list rings only the people on it, in list order; otherwise everyone.
+  const members = t.rule.id ? ruleMembers(t.rule.id).filter((m) => m.active) : [];
+  const staff = members.length ? members : allStaff();
   const lastStaff = t.customer
     ? ((db.query("SELECT last_staff_id FROM customers WHERE phone = ?").get(t.customer) as { last_staff_id: number } | null)?.last_staff_id ?? null)
     : null;
@@ -227,6 +231,18 @@ export async function pollOnce() {
     }
 
     if (t) {
+      // Desk first: leave it ringing at the desk/app; step in only if nobody there answers in time.
+      if (t.deskUntil && !t.current && !t.done) {
+        if (ANSWERED.has(status)) {
+          t.done = true;
+          addLog("switch", `${t.rule.name}: answered at the desk/app, nothing to switch`, { callId: c.call_id });
+        } else if (Date.now() >= t.deskUntil) {
+          addLog("switch", `${t.rule.name}: desk didn't answer in ${t.rule.desk_seconds ?? 15}s, ringing mobiles`, { callId: c.call_id });
+          t.deskUntil = undefined;
+          await attempt(t, calls);
+        }
+        continue;
+      }
       if (!t.answered && ANSWERED.has(status) && t.current && Date.now() - t.redirectedAt > 1500) {
         t.answered = true;
         t.done = true;
@@ -253,8 +269,23 @@ export async function pollOnce() {
     const dbId = Number(ins.lastInsertRowid) || (db.query("SELECT id FROM calls WHERE vonage_call_id = ?").get(c.call_id) as { id: number }).id;
     const nt: Tracked = { callId: c.call_id, dbId, rule, customer, tried: [], current: null, redirectedAt: 0, answered: false, done: false };
     tracked.set(c.call_id, nt);
-    addLog("switch", `${rule.name}: incoming call from ${mask(customer)} (${last10(c.to_number) || c.to_number})`, { callId: c.call_id });
-    await attempt(nt, calls);
+    const mode = rule.when_mode ?? "desk_first";
+    if (mode === "away") {
+      const owner = ruleMembers(rule.id)[0];
+      if (owner && owner.status === "available") {
+        nt.done = true;
+        addLog("switch", `${rule.name}: call from ${mask(customer)} – ${owner.name} is available, left at the desk/app`, { callId: c.call_id });
+        continue;
+      }
+      addLog("switch", `${rule.name}: incoming call from ${mask(customer)} – ${owner?.name ?? "owner"} is ${owner?.status ?? "away"}, ringing mobiles`, { callId: c.call_id });
+      await attempt(nt, calls);
+    } else if (mode === "desk_first") {
+      nt.deskUntil = Date.now() + (rule.desk_seconds ?? 15) * 1000;
+      addLog("switch", `${rule.name}: incoming call from ${mask(customer)} – desk/app rings first for ${rule.desk_seconds ?? 15}s`, { callId: c.call_id });
+    } else {
+      addLog("switch", `${rule.name}: incoming call from ${mask(customer)} (${last10(c.to_number) || c.to_number})`, { callId: c.call_id });
+      await attempt(nt, calls);
+    }
   }
 
   for (const t of [...tracked.values()]) {

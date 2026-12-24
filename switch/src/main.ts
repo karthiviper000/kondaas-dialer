@@ -4,10 +4,11 @@ import { hashPassword, verifyPassword } from "./auth";
 import { config, envFile } from "./config";
 import { addLog, db } from "./db";
 import { startEngine } from "./engine";
+import { syncRouting } from "./routing";
 import { handle } from "./server";
 import { startSync } from "./sync";
 
-console.log(`Dialer switch v2.2 (tap-to-call, dial-in, fast)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
+console.log(`Dialer switch v3.2 (incoming calls cards, desk first)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
 
 // The admin account always uses ADMIN_USERNAME / ADMIN_PASSWORD from .env (change them there and restart).
 const adminName = config.adminUsername.toLowerCase();
@@ -37,5 +38,6 @@ console.log(`\nDashboard:  http://localhost:${config.port}`);
 for (const ip of ips) console.log(`Android app server address:  http://${ip}:${config.port}`);
 console.log("");
 
+syncRouting();
 startEngine();
 startSync();

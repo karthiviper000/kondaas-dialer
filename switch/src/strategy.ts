@@ -34,6 +34,13 @@ export function isEligible(s: Staff, input: Pick<PickInput, "rule" | "busyIds" |
 }
 
 export function pickStaff(input: PickInput): PickResult {
+  // "ordered": ring the people in the list order given (the rule's list in the dashboard).
+  if (input.rule.strategy === "ordered") {
+    const first = input.staff.find((s) => isEligible(s, input) === null);
+    return first
+      ? { staff: first, nextPointer: input.rule.rr_pointer, reason: `next in the list (${input.staff.indexOf(first) + 1} of ${input.staff.length})` }
+      : { staff: null, nextPointer: input.rule.rr_pointer, reason: "nobody on the list is free" };
+  }
   const ordered = [...input.staff].sort((a, b) => a.id - b.id);
   const eligible = ordered.filter((s) => isEligible(s, input) === null);
   const pointer = input.rule.rr_pointer;
