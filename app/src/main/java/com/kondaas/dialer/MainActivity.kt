@@ -3,11 +3,16 @@ package com.kondaas.dialer
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -42,14 +47,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusChip: TextView
     private val tabs = mutableMapOf<Int, View>()
     private var current = TAB_DIAL
+    private var navView: BottomNavigationView? = null
+    private var switching = false
 
     // Dial tab
-    private val digits = StringBuilder()
-    private lateinit var numberView: TextView
+    private lateinit var numberField: EditText
     private lateinit var matchView: TextView
+    private lateinit var saveChip: TextView
 
-    // Customers / recent / recordings
+    // Lists
     private lateinit var customersList: ListView
+    private lateinit var customerSearch: EditText
     private lateinit var recentList: ListView
     private lateinit var recordingsList: ListView
     private lateinit var recordingsState: TextView
@@ -57,6 +65,11 @@ class MainActivity : AppCompatActivity() {
     private var recordings = JSONArray()
     private var player: MediaPlayer? = null
     private var playingId: String? = null
+
+    // Call panel (shown over the screen while a tap-to-call runs)
+    private lateinit var callPanel: FrameLayout
+    private var callInProgress = false
+    private var dialledAt = 0L
 
     private val statuses = listOf("available" to "Available", "busy" to "Busy", "on_leave" to "On leave", "offline" to "Offline")
 
@@ -68,6 +81,9 @@ class MainActivity : AppCompatActivity() {
             finish()
             return
         }
+        Pal.load(store)
+        window.statusBarColor = Pal.primaryDark
+        window.navigationBarColor = Pal.card
         setContentView(buildScreen())
         show(savedInstanceState?.getInt("tab") ?: TAB_DIAL)
         askPermissions()
@@ -81,6 +97,11 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (!::store.isInitialized || !store.signedIn) return
+        // Back from the phone's call screen.
+        if (dialledAt > 0 && System.currentTimeMillis() - dialledAt > 1500) {
+            dialledAt = 0
+            panelDone()
+        }
         refreshHeader()
         refreshLists()
         thread {
@@ -100,21 +121,22 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    // ---------------------------------------------------------------- layout
+    // ================================================================ layout
 
     private fun buildScreen(): View {
         val c = this
-        val root = Ui.vbox(c).apply { setBackgroundColor(Ui.color(c, R.color.k_bg)) }
+        val outer = FrameLayout(c)
+        val root = Ui.vbox(c).apply { setBackgroundColor(Pal.bg) }
 
-        // Header
-        val header = Ui.hbox(c).apply {
-            setBackgroundColor(Ui.color(c, R.color.k_primary))
-            setPadding(Ui.dp(c, 20), Ui.dp(c, 18), Ui.dp(c, 8), Ui.dp(c, 16))
-        }
+        // Header (with snow in the Christmas theme)
+        val headerFrame = FrameLayout(c).apply { setBackgroundColor(Pal.primary) }
+        if (Pal.t.snow) headerFrame.addView(SnowView(c), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val header = Ui.hbox(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 18), Ui.dp(c, 8), Ui.dp(c, 16)) }
         val titles = Ui.vbox(c)
         val title = Ui.hbox(c)
         title.addView(Ui.text(c, "KONDAAS", 20f, Color.WHITE, true).apply { letterSpacing = 0.1f })
         title.addView(Ui.text(c, "  Dialer", 20f, 0xCCFFFFFF.toInt()))
+        if (Pal.t.greeting.isNotEmpty()) title.addView(Ui.text(c, "   " + Pal.t.greeting, 13f, Pal.accent, true))
         titles.addView(title)
         subtitle = Ui.text(c, "", 13f, 0xCCFFFFFF.toInt())
         titles.addView(subtitle)
@@ -124,17 +146,16 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { pickStatus() }
         }
         header.addView(statusChip)
-        val more = Ui.icon(c, R.drawable.ic_more, Color.WHITE).apply {
+        header.addView(Ui.icon(c, R.drawable.ic_more, Color.WHITE).apply {
             setPadding(Ui.dp(c, 10), Ui.dp(c, 10), Ui.dp(c, 10), Ui.dp(c, 10))
             layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 44), Ui.dp(c, 44))
             setOnClickListener { settingsMenu() }
-        }
-        header.addView(more)
-        root.addView(header)
+        })
+        headerFrame.addView(header)
+        root.addView(headerFrame)
 
         content = FrameLayout(c)
         root.addView(content, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-
         tabs[TAB_DIAL] = buildDialTab()
         tabs[TAB_CUSTOMERS] = buildCustomersTab()
         tabs[TAB_RECENT] = buildRecentTab()
@@ -142,66 +163,79 @@ class MainActivity : AppCompatActivity() {
         tabs.values.forEach { it.visibility = View.GONE; content.addView(it) }
 
         val nav = BottomNavigationView(c).apply {
-            setBackgroundColor(Ui.color(c, R.color.k_card))
+            setBackgroundColor(Pal.card)
             menu.add(0, TAB_DIAL, 0, "Dial").setIcon(R.drawable.ic_dialpad)
-            menu.add(0, TAB_CUSTOMERS, 1, "Customers").setIcon(R.drawable.ic_people)
+            menu.add(0, TAB_CUSTOMERS, 1, "Contacts").setIcon(R.drawable.ic_people)
             menu.add(0, TAB_RECENT, 2, "Recent").setIcon(R.drawable.ic_history)
             menu.add(0, TAB_RECORDINGS, 3, "Recordings").setIcon(R.drawable.ic_mic)
             labelVisibilityMode = com.google.android.material.navigation.NavigationBarView.LABEL_VISIBILITY_LABELED
-            itemIconTintList = android.content.res.ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(Ui.color(c, R.color.k_primary), Ui.color(c, R.color.k_muted)),
-            )
+            itemIconTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Pal.primary, Pal.muted))
             itemTextColor = itemIconTintList
+            itemActiveIndicatorColor = ColorStateList.valueOf((Pal.primary and 0x00FFFFFF) or 0x22000000)
             setOnItemSelectedListener { show(it.itemId); true }
             elevation = Ui.dp(c, 8).toFloat()
         }
         navView = nav
         root.addView(nav)
-        return root
+        outer.addView(root)
+
+        callPanel = FrameLayout(c).apply { visibility = View.GONE; setBackgroundColor(0x99000000.toInt()); isClickable = true }
+        outer.addView(callPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return outer
     }
-
-    private var navView: BottomNavigationView? = null
-
-    private var switching = false
 
     private fun show(tab: Int) {
         if (switching) return
         current = tab
         tabs.forEach { (k, v) ->
-            if (k == tab) {
-                v.visibility = View.VISIBLE
-                v.alpha = 0f
-                v.animate().alpha(1f).setDuration(180).start()
-            } else v.visibility = View.GONE
+            if (k == tab) { v.visibility = View.VISIBLE; v.alpha = 0f; v.animate().alpha(1f).setDuration(180).start() } else v.visibility = View.GONE
         }
         if (navView?.selectedItemId != tab) { switching = true; navView?.selectedItemId = tab; switching = false }
         if (tab == TAB_RECORDINGS && recordings.length() == 0) loadRecordings()
-        if (tab == TAB_RECENT) refreshLists()
+        if (tab == TAB_RECENT || tab == TAB_CUSTOMERS) refreshLists()
     }
 
-    // ---------------------------------------------------------------- dial tab
+    // ================================================================ dial tab
 
     private fun buildDialTab(): View {
         val c = this
-        val box = Ui.vbox(c).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, Ui.dp(c, 18), 0, Ui.dp(c, 12)) }
-        numberView = Ui.text(c, "", 34f, Ui.color(c, R.color.k_ink)).apply {
-            gravity = Gravity.CENTER
-            minHeight = Ui.dp(c, 52)
-            letterSpacing = 0.04f
-            setOnLongClickListener { pasteNumber(); true }
-        }
-        box.addView(numberView, Ui.lp())
-        matchView = Ui.text(c, "Type a number, or long-press here to paste", 13f, Ui.color(c, R.color.k_muted)).apply { gravity = Gravity.CENTER }
-        box.addView(matchView, Ui.lp())
+        val box = Ui.vbox(c).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(Ui.dp(c, 16), Ui.dp(c, 16), Ui.dp(c, 16), Ui.dp(c, 12)) }
 
-        val keys = listOf(
-            "1" to "", "2" to "ABC", "3" to "DEF",
-            "4" to "GHI", "5" to "JKL", "6" to "MNO",
-            "7" to "PQRS", "8" to "TUV", "9" to "WXYZ",
-            "*" to "", "0" to "+", "#" to "",
-        )
-        val grid = Ui.vbox(c).apply { setPadding(0, Ui.dp(c, 14), 0, 0) }
+        // Editable number: tap anywhere in it to move the cursor, then type or delete there.
+        numberField = EditText(c).apply {
+            showSoftInputOnFocus = false
+            inputType = InputType.TYPE_CLASS_PHONE
+            isCursorVisible = true
+            background = null
+            gravity = Gravity.CENTER
+            textSize = 32f
+            letterSpacing = 0.04f
+            setTextColor(Pal.ink)
+            setHintTextColor(Pal.muted)
+            hint = "Enter number"
+            setSingleLine()
+            addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(s: Editable?) = updateMatch()
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+            })
+        }
+        box.addView(numberField, Ui.lp())
+        val under = Ui.hbox(c).apply { gravity = Gravity.CENTER; minimumHeight = Ui.dp(c, 30) }
+        matchView = Ui.text(c, "", 14f, Pal.muted).apply { gravity = Gravity.CENTER }
+        under.addView(matchView)
+        saveChip = Ui.text(c, "+ Save contact", 13f, Pal.primary, true).apply {
+            setPadding(Ui.dp(c, 12), Ui.dp(c, 5), Ui.dp(c, 12), Ui.dp(c, 5))
+            background = Ui.rounded((Pal.primary and 0x00FFFFFF) or 0x1A000000, Ui.dp(c, 14).toFloat())
+            visibility = View.GONE
+            setOnClickListener { editContact(number(), store.customerName(number()) ?: "") }
+        }
+        under.addView(saveChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = Ui.dp(c, 8) })
+        box.addView(under, Ui.lp())
+
+        val keys = listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO",
+            "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to "", "0" to "+", "#" to "")
+        val grid = Ui.vbox(c).apply { setPadding(0, Ui.dp(c, 8), 0, 0) }
         for (row in keys.chunked(3)) {
             val r = Ui.hbox(c).apply { gravity = Gravity.CENTER }
             for ((d, letters) in row) r.addView(key(d, letters))
@@ -212,96 +246,118 @@ class MainActivity : AppCompatActivity() {
         val actions = Ui.hbox(c).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(c, 10), 0, 0) }
         actions.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 76), 1))
         val callBtn = FrameLayout(c).apply {
-            background = Ui.pressable(Ui.color(c, R.color.k_call), Ui.dp(c, 36).toFloat(), 0x44FFFFFF)
+            background = Ui.pressable(Pal.call, Ui.dp(c, 36).toFloat(), 0x44FFFFFF)
             elevation = Ui.dp(c, 4).toFloat()
-            addView(Ui.icon(c, R.drawable.ic_call, Color.WHITE, 30).apply {
-                layoutParams = FrameLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30), Gravity.CENTER)
-            })
+            addView(Ui.icon(c, R.drawable.ic_call, Color.WHITE, 30).apply { layoutParams = FrameLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30), Gravity.CENTER) })
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                if (digits.isEmpty()) {
+                if (number().isEmpty()) {
                     // Like a phone: an empty dial pad recalls the last number.
                     val last = store.recent.optJSONObject(0)?.optString("customer").orEmpty()
-                    if (last.isNotEmpty()) { digits.append(last.filter { ch -> ch.isDigit() || ch == '+' }); updateNumber() }
-                } else startCall(digits.toString())
+                    if (last.isNotEmpty()) setNumber(last)
+                } else startCall(number())
             }
         }
         actions.addView(callBtn, LinearLayout.LayoutParams(Ui.dp(c, 72), Ui.dp(c, 72)).apply { marginStart = Ui.dp(c, 18); marginEnd = Ui.dp(c, 18) })
-        val back = Ui.icon(c, R.drawable.ic_backspace, Ui.color(c, R.color.k_muted), 28).apply {
+        actions.addView(Ui.icon(c, R.drawable.ic_backspace, Pal.muted, 28).apply {
             setPadding(Ui.dp(c, 22), Ui.dp(c, 22), Ui.dp(c, 22), Ui.dp(c, 22))
             layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 76), Ui.dp(c, 72))
-            setOnClickListener { if (digits.isNotEmpty()) { digits.deleteCharAt(digits.length - 1); updateNumber() } }
-            setOnLongClickListener { digits.clear(); updateNumber(); true }
-        }
-        actions.addView(back)
+            setOnClickListener { backspace() }
+            setOnLongClickListener { numberField.setText(""); true }
+        })
         box.addView(actions)
         return android.widget.ScrollView(c).apply { addView(box); isFillViewport = true }
     }
 
     private fun key(d: String, letters: String): View {
         val c = this
-        val v = Ui.vbox(c).apply {
+        return Ui.vbox(c).apply {
             gravity = Gravity.CENTER
-            background = Ui.pressable(Ui.color(c, R.color.k_card), Ui.dp(c, 36).toFloat())
+            background = Ui.pressable(Pal.keyBg, Ui.dp(c, 36).toFloat())
             elevation = Ui.dp(c, 1).toFloat()
-            addView(Ui.text(c, d, 28f, Ui.color(c, R.color.k_ink)).apply { gravity = Gravity.CENTER })
-            if (letters.isNotEmpty()) addView(Ui.text(c, letters, 10f, Ui.color(c, R.color.k_muted)).apply { gravity = Gravity.CENTER; letterSpacing = 0.15f })
-            setOnClickListener {
-                it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                if (digits.length < 16) { digits.append(d); updateNumber() }
-            }
-            if (d == "0") setOnLongClickListener { if (digits.isEmpty()) { digits.append('+'); updateNumber() }; true }
+            addView(Ui.text(c, d, 28f, Pal.ink).apply { gravity = Gravity.CENTER })
+            if (letters.isNotEmpty()) addView(Ui.text(c, letters, 10f, Pal.muted).apply { gravity = Gravity.CENTER; letterSpacing = 0.15f })
+            setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); insert(d) }
+            if (d == "0") setOnLongClickListener { insert("+"); true }
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 72), Ui.dp(c, 72)).apply { setMargins(Ui.dp(c, 14), Ui.dp(c, 6), Ui.dp(c, 14), Ui.dp(c, 6)) }
         }
-        v.layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 72), Ui.dp(c, 72)).apply { setMargins(Ui.dp(c, 14), Ui.dp(c, 6), Ui.dp(c, 14), Ui.dp(c, 6)) }
-        return v
     }
 
-    private fun updateNumber() {
-        numberView.text = pretty(digits.toString())
-        val name = if (digits.length >= 10) store.customerName(digits.toString()) else null
-        matchView.text = when {
-            name != null -> name
-            digits.isEmpty() -> "Type a number, or long-press here to paste"
-            else -> ""
-        }
-        matchView.setTextColor(Ui.color(this, if (name != null) R.color.k_primary else R.color.k_muted))
+    /** Types at the cursor (or replaces the selected digits), like a phone dialer. */
+    private fun insert(s: String) {
+        val e = numberField.text
+        if (e.length >= 16) return
+        var a = numberField.selectionStart
+        var b = numberField.selectionEnd
+        if (!numberField.hasFocus() || a < 0) { a = e.length; b = e.length }
+        val start = minOf(a, b); val end = maxOf(a, b)
+        e.replace(start, end, s)
+        numberField.setSelection((start + s.length).coerceAtMost(numberField.text.length))
     }
 
-    private fun pasteNumber() {
-        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        val t = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
-        val clean = t.filter { it.isDigit() || it == '+' }
-        if (clean.length >= 6) { digits.clear(); digits.append(clean.take(16)); updateNumber() }
-        else Toast.makeText(this, "No phone number on the clipboard", Toast.LENGTH_SHORT).show()
+    /** Deletes the digit before the cursor (or the selected digits). */
+    private fun backspace() {
+        val e = numberField.text
+        if (e.isEmpty()) return
+        var a = numberField.selectionStart
+        var b = numberField.selectionEnd
+        if (!numberField.hasFocus() || a < 0) { a = e.length; b = e.length }
+        val start = minOf(a, b); val end = maxOf(a, b)
+        if (start != end) { e.delete(start, end); numberField.setSelection(start) }
+        else if (start > 0) { e.delete(start - 1, start); numberField.setSelection(start - 1) }
     }
 
-    // ---------------------------------------------------------------- customers tab
+    private fun number() = numberField.text.toString().filter { it.isDigit() || it == '+' }
 
-    private var shownCustomers: List<Pair<String, String>> = emptyList()
+    private fun setNumber(n: String) {
+        numberField.setText(n.filter { it.isDigit() || it == '+' }.take(16))
+        numberField.setSelection(numberField.text.length)
+    }
+
+    private fun updateMatch() {
+        if (!::saveChip.isInitialized) return
+        val n = number()
+        val name = if (n.length >= 10) store.customerName(n) else null
+        matchView.text = name ?: ""
+        matchView.setTextColor(Pal.primary)
+        saveChip.visibility = if (n.length >= 10) View.VISIBLE else View.GONE
+        saveChip.text = if (name != null) "Edit" else "+ Save contact"
+    }
+
+    // ================================================================ contacts tab
 
     private fun buildCustomersTab(): View {
         val c = this
         val box = Ui.vbox(c).apply { setPadding(Ui.dp(c, 14), Ui.dp(c, 12), Ui.dp(c, 14), 0) }
-        val search = EditText(c).apply {
+        val top = Ui.hbox(c)
+        customerSearch = EditText(c).apply {
             hint = "Search name or number"
             setSingleLine()
-            background = Ui.rounded(Ui.color(c, R.color.k_card), Ui.dp(c, 24).toFloat(), Ui.color(c, R.color.k_line), Ui.dp(c, 1))
+            setTextColor(Pal.ink); setHintTextColor(Pal.muted)
+            background = Ui.rounded(Pal.card, Ui.dp(c, 24).toFloat(), Pal.line, Ui.dp(c, 1))
             setPadding(Ui.dp(c, 18), Ui.dp(c, 12), Ui.dp(c, 18), Ui.dp(c, 12))
             addTextChangedListener(object : TextWatcher {
-                override fun afterTextChanged(s: Editable?) = filterCustomers(s.toString())
+                override fun afterTextChanged(s: Editable?) = filterCustomers()
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
             })
         }
-        box.addView(search, Ui.lp())
-        customersList = ListView(c).apply { divider = null; setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 8)); clipToPadding = false }
+        top.addView(customerSearch, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(Ui.text(c, "+ New", 14f, Color.WHITE, true).apply {
+            setPadding(Ui.dp(c, 16), Ui.dp(c, 12), Ui.dp(c, 16), Ui.dp(c, 12))
+            background = Ui.pressable(Pal.primary, Ui.dp(c, 24).toFloat(), 0x44FFFFFF)
+            setOnClickListener { editContact("", "") }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = Ui.dp(c, 8) })
+        box.addView(top, Ui.lp())
+        box.addView(Ui.text(c, "Shared with everyone in the office. Long-press a contact to edit.", 12f, Pal.muted).apply { setPadding(Ui.dp(c, 6), Ui.dp(c, 6), 0, 0) })
+        customersList = ListView(c).apply { divider = null; setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 8)); clipToPadding = false }
         box.addView(customersList, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        filterCustomers("")
         return box
     }
 
-    private fun filterCustomers(q: String) {
-        val ql = q.trim().lowercase()
+    private fun filterCustomers() {
+        if (!::customersList.isInitialized) return
+        val ql = customerSearch.text.toString().trim().lowercase()
         val qd = ql.filter { it.isDigit() }
         val out = mutableListOf<Pair<String, String>>()
         val cs = store.customers
@@ -310,16 +366,55 @@ class MainActivity : AppCompatActivity() {
             val name = o.optString("name")
             val phone = o.optString("phone")
             if (ql.isEmpty() || name.lowercase().contains(ql) || (qd.length >= 3 && phone.contains(qd))) out += name to phone
-            if (out.size >= 300) break
+            if (out.size >= 500) break
         }
-        shownCustomers = out
-        customersList.adapter = rowsAdapter(out.size, empty = if (cs.length() == 0) "No customers yet. They come from the office switch." else "Nothing matches.") { i, row ->
+        customersList.adapter = rowsAdapter(out.size, empty = if (cs.length() == 0) "No contacts yet. Tap + New, or save a number from the dial pad." else "Nothing matches.") { i, row ->
             val (name, phone) = out[i]
-            personRow(row, name.ifEmpty { phone }, if (name.isEmpty()) "" else pretty(phone), null) { startCall(phone, name) }
+            personRow(row, name.ifEmpty { phone }, pretty(phone), null) { startCall(phone, name) }
+            row.setOnLongClickListener { editContact(phone, name); true }
         }
     }
 
-    // ---------------------------------------------------------------- recent tab
+    /** Add or edit a shared contact; saved on the office switch so every phone sees it. */
+    private fun editContact(phone: String, name: String) {
+        val c = this
+        val form = Ui.vbox(c).apply { setPadding(Ui.dp(c, 22), Ui.dp(c, 8), Ui.dp(c, 22), 0) }
+        val nameField = EditText(c).apply { hint = "Name"; setText(name); setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS }
+        val phoneField = EditText(c).apply { hint = "Phone number"; setText(phone); setSingleLine(); inputType = InputType.TYPE_CLASS_PHONE }
+        form.addView(nameField); form.addView(phoneField)
+        val b = AlertDialog.Builder(c).setTitle(if (name.isEmpty()) "Save contact" else "Edit contact").setView(form)
+            .setPositiveButton("Save", null).setNegativeButton("Cancel", null)
+        if (name.isNotEmpty()) b.setNeutralButton("Delete") { _, _ ->
+            AlertDialog.Builder(c).setMessage("Delete $name for everyone?").setPositiveButton("Delete") { _, _ ->
+                thread {
+                    try {
+                        val r = Api(store).deleteContact(phone)
+                        r.optJSONArray("customers")?.let { store.customers = it }
+                        runOnUiThread { toast("Deleted"); refreshLists(); updateMatch() }
+                    } catch (e: Exception) { runOnUiThread { toast("Couldn't delete: ${e.message}") } }
+                }
+            }.setNegativeButton("Cancel", null).show()
+        }
+        val dlg = b.show()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { btn ->
+            val n = nameField.text.toString().trim()
+            val p = phoneField.text.toString().filter { it.isDigit() || it == '+' }
+            if (n.isEmpty()) { nameField.error = "Enter a name"; return@setOnClickListener }
+            if (!Phone.valid(p)) { phoneField.error = "Not a valid number"; return@setOnClickListener }
+            btn.isEnabled = false
+            thread {
+                try {
+                    val r = Api(store).saveContact(p, n, phone.takeIf { o -> o.isNotEmpty() && o != p })
+                    r.optJSONArray("customers")?.let { store.customers = it }
+                    runOnUiThread { dlg.dismiss(); toast("Saved: $n"); refreshLists(); updateMatch() }
+                } catch (e: Exception) {
+                    runOnUiThread { btn.isEnabled = true; toast("Couldn't save: ${e.message ?: e.javaClass.simpleName}") }
+                }
+            }
+        }
+    }
+
+    // ================================================================ recent tab
 
     private fun buildRecentTab(): View {
         recentList = ListView(this).apply { divider = null; setPadding(Ui.dp(context, 14), Ui.dp(context, 10), Ui.dp(context, 14), Ui.dp(context, 10)); clipToPadding = false }
@@ -332,29 +427,31 @@ class MainActivity : AppCompatActivity() {
         recentList.adapter = rowsAdapter(r.length(), empty = "No calls yet.") { i, row ->
             val o = r.getJSONObject(i)
             val inbound = o.optString("direction") == "inbound"
-            val who = o.optString("name").ifEmpty { pretty(o.optString("customer")) }
+            val num = o.optString("customer")
+            val who = store.customerName(num) ?: o.optString("name").ifEmpty { pretty(num) }
             personRow(row, who, (if (inbound) "Incoming · " else "Outgoing · ") + ago(o.optString("startedAt")), if (inbound) R.drawable.ic_in else R.drawable.ic_out) {
-                startCall(o.optString("customer"), o.optString("name"))
+                startCall(num, who)
             }
+            row.setOnLongClickListener { editContact(num, store.customerName(num) ?: ""); true }
         }
-        filterCustomers("")
+        filterCustomers()
     }
 
-    // ---------------------------------------------------------------- recordings tab
+    // ================================================================ recordings tab
 
     private fun buildRecordingsTab(): View {
         val c = this
         val box = Ui.vbox(c).apply { setPadding(Ui.dp(c, 14), Ui.dp(c, 10), Ui.dp(c, 14), 0) }
         val top = Ui.hbox(c)
-        top.addView(Ui.text(c, "Your recorded calls", 15f, Ui.color(c, R.color.k_ink), true), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(Ui.text(c, "Your recorded calls", 15f, Pal.ink, true), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         recordingsProgress = ProgressBar(c).apply { visibility = View.GONE; layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22)) }
         top.addView(recordingsProgress)
-        top.addView(Ui.text(c, "Refresh", 14f, Ui.color(c, R.color.k_primary), true).apply {
+        top.addView(Ui.text(c, "Refresh", 14f, Pal.primary, true).apply {
             setPadding(Ui.dp(c, 12), Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 8))
             setOnClickListener { loadRecordings() }
         })
         box.addView(top)
-        recordingsState = Ui.text(c, "", 13f, Ui.color(c, R.color.k_muted))
+        recordingsState = Ui.text(c, "", 13f, Pal.muted)
         box.addView(recordingsState)
         recordingsList = ListView(c).apply { divider = null; setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 8)); clipToPadding = false }
         box.addView(recordingsList, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -369,7 +466,7 @@ class MainActivity : AppCompatActivity() {
                 val list = Api(store).recordings().optJSONArray("recordings") ?: JSONArray()
                 runOnUiThread {
                     recordings = list
-                    recordingsState.text = if (list.length() == 0) "No recordings yet. Recordings appear a few minutes after a call." else "${list.length()} recordings · tap ▶ to play, ⬇ to save"
+                    recordingsState.text = if (list.length() == 0) "No recordings yet. They appear a few minutes after a call." else "${list.length()} recordings · ▶ play · ⬇ save"
                     drawRecordings()
                 }
             } catch (e: Exception) {
@@ -386,38 +483,33 @@ class MainActivity : AppCompatActivity() {
             val id = o.optString("id")
             val inbound = o.optString("direction").equals("INBOUND", true)
             val other = if (inbound) o.optString("caller") else o.optString("dialled")
-            val who = o.optString("customer_name").takeIf { it.isNotBlank() && it != "null" } ?: pretty(other)
+            val who = store.customerName(other) ?: o.optString("customer_name").takeIf { it.isNotBlank() && it != "null" } ?: pretty(other)
             val secs = o.optInt("duration_s", 0)
-            val sub = "${when_(o.optString("started_at"))} · ${secs / 60}:${String.format("%02d", secs % 60)}"
-            personRow(row, who, sub, if (inbound) R.drawable.ic_in else R.drawable.ic_out, null)
+            personRow(row, who, "${when_(o.optString("started_at"))} · ${secs / 60}:${String.format("%02d", secs % 60)}", if (inbound) R.drawable.ic_in else R.drawable.ic_out, null)
             val actions = Ui.hbox(this)
-            actions.addView(roundButton(if (playingId == id) R.drawable.ic_pause else R.drawable.ic_play, R.color.k_primary) { togglePlay(id) })
-            actions.addView(roundButton(R.drawable.ic_download, R.color.k_muted) { saveRecording(id, who) })
+            actions.addView(roundButton(if (playingId == id) R.drawable.ic_pause else R.drawable.ic_play, Pal.primary) { togglePlay(id) })
+            actions.addView(roundButton(R.drawable.ic_download, Pal.muted) { saveRecording(id, who) })
             row.addView(actions)
         }
     }
 
     private fun roundButton(icon: Int, tint: Int, onClick: () -> Unit) = ImageView(this).apply {
         setImageResource(icon)
-        imageTintList = android.content.res.ColorStateList.valueOf(Ui.color(context, tint))
-        background = Ui.pressable(0xFFF1F5F9.toInt(), Ui.dp(context, 20).toFloat())
+        imageTintList = ColorStateList.valueOf(tint)
+        background = Ui.pressable((tint and 0x00FFFFFF) or 0x1A000000, Ui.dp(context, 20).toFloat())
         setPadding(Ui.dp(context, 9), Ui.dp(context, 9), Ui.dp(context, 9), Ui.dp(context, 9))
         layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 40), Ui.dp(context, 40)).apply { marginStart = Ui.dp(context, 6) }
         setOnClickListener { onClick() }
     }
 
-    private fun recordingFile(id: String) = File(cacheDir, "rec-$id.mp3")
-
     private fun fetchRecording(id: String): File {
-        val f = recordingFile(id)
+        val f = File(cacheDir, "rec-$id.mp3")
         if (!f.exists() || f.length() == 0L) Api(store).download("/api/app/recordings/$id/audio", f)
         return f
     }
 
     private fun togglePlay(id: String) {
-        if (playingId == id) {
-            player?.release(); player = null; playingId = null; drawRecordings(); return
-        }
+        if (playingId == id) { player?.release(); player = null; playingId = null; drawRecordings(); return }
         player?.release(); player = null
         playingId = id
         drawRecordings()
@@ -429,49 +521,41 @@ class MainActivity : AppCompatActivity() {
                     player = MediaPlayer().apply {
                         setDataSource(f.absolutePath)
                         setOnCompletionListener { playingId = null; drawRecordings() }
-                        prepare()
-                        start()
+                        prepare(); start()
                     }
                 }
             } catch (e: Exception) {
-                runOnUiThread {
-                    playingId = null; drawRecordings()
-                    Toast.makeText(this, "Couldn't play: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
-                }
+                runOnUiThread { playingId = null; drawRecordings(); toast("Couldn't play: ${e.message ?: e.javaClass.simpleName}") }
             }
         }
     }
 
     private fun saveRecording(id: String, who: String) {
-        Toast.makeText(this, "Saving…", Toast.LENGTH_SHORT).show()
+        toast("Saving…")
         thread {
             try {
-                val f = fetchRecording(id)
-                val name = "Kondaas-${who.filter { it.isLetterOrDigit() }.take(20)}-$id.mp3"
-                val where = Recordings.saveToDownloads(this, f, name)
-                runOnUiThread { Toast.makeText(this, "Saved to $where", Toast.LENGTH_LONG).show() }
+                val where = Recordings.saveToDownloads(this, fetchRecording(id), "Kondaas-${who.filter { it.isLetterOrDigit() }.take(20)}-$id.mp3")
+                runOnUiThread { toast("Saved to $where") }
             } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "Couldn't save: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show() }
+                runOnUiThread { toast("Couldn't save: ${e.message ?: e.javaClass.simpleName}") }
             }
         }
     }
 
-    // ---------------------------------------------------------------- rows
+    // ================================================================ rows
 
     private fun rowsAdapter(count: Int, empty: String, bind: (Int, LinearLayout) -> Unit) = object : BaseAdapter() {
         override fun getCount() = if (count == 0 && empty.isNotEmpty()) 1 else count
         override fun getItem(p: Int) = p
         override fun getItemId(p: Int) = p.toLong()
         override fun getView(p: Int, convertView: View?, parent: ViewGroup): View {
-            if (count == 0) return Ui.text(this@MainActivity, empty, 14f, Ui.color(this@MainActivity, R.color.k_muted)).apply {
-                gravity = Gravity.CENTER; setPadding(0, Ui.dp(context, 48), 0, 0)
+            val ctx = this@MainActivity
+            if (count == 0) return Ui.text(ctx, empty, 14f, Pal.muted).apply { gravity = Gravity.CENTER; setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 48), Ui.dp(ctx, 20), 0) }
+            val row = Ui.hbox(ctx).apply {
+                background = Ui.pressable(Pal.card, Ui.dp(ctx, 14).toFloat())
+                setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10))
             }
-            val row = Ui.hbox(this@MainActivity).apply {
-                background = Ui.pressable(Ui.color(context, R.color.k_card), Ui.dp(context, 14).toFloat())
-                setPadding(Ui.dp(context, 12), Ui.dp(context, 10), Ui.dp(context, 10), Ui.dp(context, 10))
-                layoutParams = android.widget.AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            }
-            val wrap = FrameLayout(this@MainActivity).apply { setPadding(0, Ui.dp(context, 4), 0, Ui.dp(context, 4)); addView(row) }
+            val wrap = FrameLayout(ctx).apply { setPadding(0, Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4)); addView(row) }
             bind(p, row)
             if (convertView == null && p < 12) Ui.fadeIn(wrap, p * 25L)
             return wrap
@@ -482,42 +566,151 @@ class MainActivity : AppCompatActivity() {
         val c = this
         row.addView(Ui.avatar(c, title))
         val texts = Ui.vbox(c).apply { setPadding(Ui.dp(c, 12), 0, Ui.dp(c, 8), 0) }
-        texts.addView(Ui.text(c, title, 15f, Ui.color(c, R.color.k_ink), true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        texts.addView(Ui.text(c, title, 15f, Pal.ink, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         if (sub.isNotEmpty() || dirIcon != null) {
             val line = Ui.hbox(c)
-            if (dirIcon != null) line.addView(Ui.icon(c, dirIcon, Ui.color(c, if (dirIcon == R.drawable.ic_in) R.color.k_primary else R.color.k_accent), 14))
-            line.addView(Ui.text(c, " $sub", 12f, Ui.color(c, R.color.k_muted)))
+            if (dirIcon != null) line.addView(Ui.icon(c, dirIcon, if (dirIcon == R.drawable.ic_in) Pal.primary else Pal.accent, 14))
+            line.addView(Ui.text(c, " $sub", 12f, Pal.muted))
             texts.addView(line)
         }
         row.addView(texts, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (onCall != null) {
-            row.addView(roundButton(R.drawable.ic_call, R.color.k_call) { onCall() })
+            row.addView(roundButton(R.drawable.ic_call, Pal.call) { onCall() })
             row.setOnClickListener { onCall() }
         }
     }
 
-    // ---------------------------------------------------------------- calling
+    // ================================================================ calling
+    //
+    // Same calling method as v2.2 (which worked on every phone): ask the switch, then start
+    // ACTION_CALL straight from this screen. Only the look changed: a panel shows the steps.
 
     private fun startCall(number: String, name: String? = null) {
+        if (callInProgress) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-            askPermissions()
-            Toast.makeText(this, R.string.need_call_permission, Toast.LENGTH_LONG).show()
-            return
+            askPermissions(); toast(getString(R.string.need_call_permission)); return
         }
-        if (!Phone.valid(number)) {
-            Toast.makeText(this, "That doesn't look like a phone number", Toast.LENGTH_SHORT).show()
-            return
+        if (!Phone.valid(number)) { toast("That doesn't look like a phone number"); return }
+        val customer = Phone.clean(number)
+        val who = name?.takeIf { it.isNotBlank() } ?: store.customerName(customer) ?: ""
+        callInProgress = true
+        panelShow(customer, who)
+        thread {
+            try {
+                val r = Api(store).callback(customer)
+                store.addCall(JSONObject().put("customer", customer).put("direction", "outbound").put("method", "tap")
+                    .put("startedAt", Instant.now().toString()).put("name", who))
+                if (r.optString("mode") == "dialin") {
+                    val dial = r.optString("dial")
+                    runOnUiThread { panelStep(1) }
+                    // v2.2 way, unchanged.
+                    startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(dial))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    dialledAt = System.currentTimeMillis()
+                    runOnUiThread { panelStep(2) }
+                } else runOnUiThread { panelStep(1, "The office will ring your phone in a few seconds. Answer it.") }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    panelFail(when (e) {
+                        is ApiException -> e.message ?: "The office switch refused the call"
+                        is SecurityException -> "Allow the Phone permission for Kondaas Dialer, then try again."
+                        else -> "Couldn't reach the office switch. Check Wi-Fi.\n(${e.javaClass.simpleName})"
+                    })
+                }
+            } finally {
+                callInProgress = false
+            }
         }
-        startActivity(
-            Intent(this, CallStatusActivity::class.java)
-                .putExtra("customer", Phone.clean(number))
-                .putExtra("name", name ?: store.customerName(number) ?: "")
-        )
-        digits.clear()
-        updateNumber()
+        numberField.setText("")
     }
 
-    // ---------------------------------------------------------------- header, status, settings
+    private var stepDots = listOf<TextView>()
+    private var stepTexts = listOf<TextView>()
+    private lateinit var panelMsg: TextView
+    private lateinit var panelBtn: TextView
+
+    private fun panelShow(customer: String, who: String) {
+        val c = this
+        callPanel.removeAllViews()
+        val company = store.user.optString("vonage_number").takeIf { it.isNotBlank() && it != "null" }?.let { pretty(it) } ?: "the company number"
+        val card = Ui.vbox(c).apply {
+            background = Ui.rounded(Pal.primaryDark, Ui.dp(c, 22).toFloat())
+            setPadding(Ui.dp(c, 22), Ui.dp(c, 22), Ui.dp(c, 22), Ui.dp(c, 18))
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        if (Pal.t.snow) {
+            val f = FrameLayout(c)
+            f.addView(SnowView(c), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 90)))
+            f.addView(Ui.avatar(c, who.ifEmpty { customer }, 72).apply { layoutParams = FrameLayout.LayoutParams(Ui.dp(c, 72), Ui.dp(c, 72), Gravity.CENTER) })
+            card.addView(f, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 90)))
+        } else card.addView(Ui.avatar(c, who.ifEmpty { customer }, 72).apply { textSize = 28f })
+        card.addView(Ui.text(c, who.ifEmpty { pretty(customer) }, 22f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(c, 10), 0, 0) })
+        if (who.isNotEmpty()) card.addView(Ui.text(c, pretty(customer), 14f, 0xCCFFFFFF.toInt()).apply { gravity = Gravity.CENTER })
+        card.addView(Ui.text(c, "Customer will see $company", 13f, Pal.accent).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 14)) })
+        val dots = mutableListOf<TextView>(); val texts = mutableListOf<TextView>()
+        for (label in listOf("Asking the office switch", "Calling the office line", "Connecting you to the customer")) {
+            val row = Ui.hbox(c).apply { setPadding(0, Ui.dp(c, 5), 0, Ui.dp(c, 5)) }
+            val dot = Ui.text(c, "", 12f, Color.WHITE, true).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 24), Ui.dp(c, 24)) }
+            val t = Ui.text(c, label, 15f, 0x99FFFFFF.toInt()).apply { setPadding(Ui.dp(c, 12), 0, 0, 0) }
+            row.addView(dot); row.addView(t); card.addView(row, Ui.lp())
+            dots += dot; texts += t
+        }
+        stepDots = dots; stepTexts = texts
+        panelMsg = Ui.text(c, "", 13f, 0xDDFFFFFF.toInt()).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 10)) }
+        card.addView(panelMsg, Ui.lp())
+        panelBtn = Ui.text(c, "Hide", 15f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = Ui.pressable(0x33FFFFFF, Ui.dp(c, 22).toFloat(), 0x44FFFFFF)
+            setPadding(0, Ui.dp(c, 12), 0, Ui.dp(c, 12))
+            setOnClickListener { panelHide() }
+        }
+        card.addView(panelBtn, Ui.lp())
+        callPanel.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply {
+            setMargins(Ui.dp(c, 22), 0, Ui.dp(c, 22), 0)
+        })
+        dots.indices.forEach { setDot(it, 0) }
+        setDot(0, 1)
+        callPanel.visibility = View.VISIBLE
+        callPanel.alpha = 0f
+        callPanel.animate().alpha(1f).setDuration(150).start()
+        card.scaleX = 0.92f; card.scaleY = 0.92f
+        card.animate().scaleX(1f).scaleY(1f).setDuration(220).start()
+    }
+
+    /** state: 0 waiting, 1 active, 2 done, 3 failed */
+    private fun setDot(i: Int, state: Int) {
+        val d = stepDots.getOrNull(i) ?: return
+        d.text = when (state) { 2 -> "✓"; 3 -> "!"; else -> "${i + 1}" }
+        d.background = Ui.circle(when (state) { 2 -> 0xFF22C55E.toInt(); 1 -> 0xFFF59E0B.toInt(); 3 -> 0xFFEF4444.toInt(); else -> 0x33FFFFFF })
+        stepTexts[i].setTextColor(if (state == 0) 0x99FFFFFF.toInt() else Color.WHITE)
+    }
+
+    private fun panelStep(n: Int, msg: String? = null) {
+        if (callPanel.visibility != View.VISIBLE) return
+        for (i in 0 until n) setDot(i, 2)
+        setDot(n, 1)
+        panelMsg.text = msg ?: if (n >= 2) "The switch moves your call to the customer in a second or two." else ""
+    }
+
+    private fun panelDone() {
+        if (callPanel.visibility != View.VISIBLE) return
+        for (i in stepDots.indices) setDot(i, 2)
+        panelMsg.text = "Call finished. It was recorded under the company number."
+        panelBtn.text = "Done"
+        Handler(Looper.getMainLooper()).postDelayed({ panelHide() }, 3500)
+    }
+
+    private fun panelFail(msg: String) {
+        val i = stepDots.indexOfFirst { it.text != "✓" }.coerceAtLeast(0)
+        setDot(i, 3)
+        panelMsg.text = msg
+        panelBtn.text = "Close"
+    }
+
+    private fun panelHide() {
+        callPanel.animate().alpha(0f).setDuration(150).withEndAction { callPanel.visibility = View.GONE }.start()
+    }
+
+    // ================================================================ header, status, settings, theme
 
     private fun refreshHeader() {
         val u = store.user
@@ -530,29 +723,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pickStatus() {
-        AlertDialog.Builder(this).setTitle("Your status")
-            .setItems(statuses.map { it.second }.toTypedArray()) { _, i ->
-                val s = statuses[i].first
-                thread {
-                    try {
-                        Api(store).setStatus(s)
-                        store.user = store.user.put("status", s)
-                        runOnUiThread { refreshHeader() }
-                    } catch (e: Exception) {
-                        runOnUiThread { Toast.makeText(this, getString(R.string.status_offline), Toast.LENGTH_LONG).show() }
-                    }
-                }
-            }.show()
+        AlertDialog.Builder(this).setTitle("Your status").setItems(statuses.map { it.second }.toTypedArray()) { _, i ->
+            val s = statuses[i].first
+            thread {
+                try {
+                    Api(store).setStatus(s)
+                    store.user = store.user.put("status", s)
+                    runOnUiThread { refreshHeader() }
+                } catch (e: Exception) { runOnUiThread { toast(getString(R.string.status_offline)) } }
+            }
+        }.show()
+    }
+
+    private fun pickTheme() {
+        val names = Pal.THEMES.map { it.label }.toTypedArray()
+        val cur = Pal.THEMES.indexOfFirst { it.key == store.theme }.coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle("Theme").setSingleChoiceItems(names, cur) { d, i ->
+            store.theme = Pal.THEMES[i].key
+            d.dismiss()
+            recreate()
+        }.show()
     }
 
     private fun settingsMenu() {
-        val items = arrayOf("Refresh", "Connection check", "App network settings", "Sign out")
+        val items = arrayOf("Theme", "Refresh", "Connection check", "App network settings", "Sign out")
         AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, which ->
             when (which) {
-                0 -> onResume()
-                1 -> connectionCheck(this, store.server)
-                2 -> openAppSettings(this)
-                3 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
+                0 -> pickTheme()
+                1 -> onResume()
+                2 -> connectionCheck(this, store.server)
+                3 -> openAppSettings(this)
+                4 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
                     .setPositiveButton("Sign out") { _, _ -> signOut() }.setNegativeButton("Cancel", null).show()
             }
         }.show()
@@ -564,6 +765,8 @@ class MainActivity : AppCompatActivity() {
         val missing = wanted.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1)
     }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
     private fun signOut() {
         store.signOut()

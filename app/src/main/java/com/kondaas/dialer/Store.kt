@@ -13,6 +13,11 @@ class Store(context: Context) {
         get() = p.getString("server", "") ?: ""
         set(v) = p.edit().putString("server", v.trimEnd('/')).apply()
 
+    /** kondaas | red | dark | christmas */
+    var theme: String
+        get() = p.getString("theme", "kondaas") ?: "kondaas"
+        set(v) = p.edit().putString("theme", v).apply()
+
     var token: String?
         get() = p.getString("token", null)
         set(v) = p.edit().putString("token", v).apply()

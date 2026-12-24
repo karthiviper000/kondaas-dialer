@@ -32,8 +32,6 @@
         </activity>
 
         <activity android:name=".LoginActivity" android:exported="false" />
-        <activity android:name=".CallStatusActivity" android:exported="false"
-            android:excludeFromRecents="true" android:launchMode="singleTop" />
 
         <receiver android:name=".IncomingCallReceiver" android:exported="true">
             <intent-filter>

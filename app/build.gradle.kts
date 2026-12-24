@@ -12,8 +12,8 @@ android {
         applicationId = "com.kondaas.dialer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "3.0.1"
+        versionCode = 8
+        versionName = "3.1"
     }
 
     buildTypes {

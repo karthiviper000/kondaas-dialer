@@ -147,6 +147,12 @@ class Api(private val store: Store) {
 
     fun bootstrap(): JSONObject = request("GET", "/api/app/bootstrap")
 
+    fun saveContact(phone: String, name: String, oldPhone: String? = null): JSONObject =
+        request("POST", "/api/app/customers", JSONObject().put("phone", phone).put("name", name).apply { if (oldPhone != null) put("oldPhone", oldPhone) })
+
+    fun deleteContact(phone: String): JSONObject =
+        request("DELETE", "/api/app/customers/" + java.net.URLEncoder.encode(phone, "UTF-8"))
+
     fun recordings(): JSONObject = request("GET", "/api/app/recordings", null, 15000)
 
     /** Downloads a file from the switch (over Wi-Fi when connected) into `out`. */

@@ -499,6 +499,33 @@ route("GET", "/api/app/recordings/:id/audio", ANY, async (_req, p, u) => {
 });
 
 // ---------- Android app ----------
+// ---------- shared contacts: saved from any phone, seen by everyone ----------
+route("POST", "/api/app/customers", ANY, async (req, _p, u) => {
+  const b = await body(req);
+  const phone = toE164(String(b.phone ?? ""));
+  const name = String(b.name ?? "").trim().slice(0, 120);
+  if (!phone) return fail(400, "Not a valid phone number");
+  if (!name) return fail(400, "Enter a name");
+  const before = db.query("SELECT name FROM customers WHERE phone = ?").get(phone) as { name: string | null } | null;
+  // If the number changed while editing, move the contact to the new number.
+  const old = b.oldPhone ? toE164(String(b.oldPhone)) : null;
+  if (old && old !== phone) db.query("DELETE FROM customers WHERE phone = ?").run(old);
+  db.query(
+    `INSERT INTO customers(phone, name, last_staff_id, updated_at) VALUES (?,?,?,?)
+     ON CONFLICT(phone) DO UPDATE SET name = excluded.name, last_staff_id = excluded.last_staff_id, updated_at = excluded.updated_at`,
+  ).run(phone, name, u!.id, nowIso());
+  addLog("audit", before?.name ? `Contact renamed: ${mask(phone)} "${before.name}" -> "${name}"` : `Contact saved: ${mask(phone)} "${name}"`, null, u!.username);
+  return json({ ok: true, phone, name, customers: customersForApp() });
+});
+
+route("DELETE", "/api/app/customers/:phone", ANY, (_r, p, u) => {
+  const phone = toE164(decodeURIComponent(p.phone!));
+  if (!phone) return fail(400, "Not a valid phone number");
+  db.query("UPDATE customers SET name = NULL, updated_at = ? WHERE phone = ?").run(nowIso(), phone);
+  addLog("audit", `Contact deleted: ${mask(phone)}`, null, u!.username);
+  return json({ ok: true, customers: customersForApp() });
+});
+
 route("GET", "/api/app/bootstrap", ANY, (_r, _p, u) => json({ user: publicStaff(u!), config: appConfig(), customers: customersForApp() }));
 route("POST", "/api/app/status", ANY, async (req, _p, u) => {
   const b = await body(req);

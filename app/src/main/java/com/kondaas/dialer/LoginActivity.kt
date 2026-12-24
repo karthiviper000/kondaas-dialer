@@ -17,6 +17,9 @@ class LoginActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_login)
+        Pal.load(Store(this))
+        window.statusBarColor = Pal.primaryDark
+        findViewById<android.view.View>(R.id.loginHeader).setBackgroundColor(Pal.primary)
         val store = Store(this)
         val server = findViewById<EditText>(R.id.server)
         val username = findViewById<EditText>(R.id.username)
