@@ -40,6 +40,46 @@
   dialog { border:1px solid var(--line); border-radius:10px; padding:18px; min-width:420px; }
   dialog .row label { min-width:180px; }
   code { background:#f2f4f7; padding:1px 4px; border-radius:4px; font-size:12px; }
+
+  /* ---------- Rollout page ---------- */
+  @keyframes rise { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+  @keyframes flash { 0% { background:#fef0c7; } 100% { background:transparent; } }
+  @keyframes pulse { 0%,100% { box-shadow:0 0 0 0 rgba(29,78,216,.35); } 50% { box-shadow:0 0 0 6px rgba(29,78,216,0); } }
+  @keyframes toastIn { from { opacity:0; transform:translateY(12px) scale(.98); } to { opacity:1; transform:none; } }
+  .ro-hero { display:grid; grid-template-columns:auto 1fr auto; gap:20px; align-items:center; }
+  .ring { width:96px; height:96px; position:relative; }
+  .ring svg { transform:rotate(-90deg); }
+  .ring circle { fill:none; stroke-width:9; }
+  .ring .bg { stroke:#eef2f6; } .ring .fg { stroke:var(--ok); stroke-linecap:round; transition:stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1); }
+  .ring b { position:absolute; inset:0; display:grid; place-items:center; font-size:20px; }
+  .segbar { display:flex; height:12px; border-radius:99px; overflow:hidden; background:#eef2f6; margin:8px 0 10px; }
+  .segbar i { display:block; height:100%; width:0; transition:width .9s cubic-bezier(.2,.8,.2,1); }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; color:var(--muted); }
+  .legend span::before { content:""; display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:5px; background:var(--c); vertical-align:-1px; }
+  .left-off { background:#eef4ff; border:1px solid #c7d7fe; border-radius:10px; padding:10px 14px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { border:1px solid var(--line); background:#fff; border-radius:99px; padding:3px 10px; cursor:pointer; font:inherit; font-size:12px; transition:all .15s; }
+  .chip.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .chip em { font-style:normal; opacity:.65; margin-left:4px; }
+  #rotable tr.r { animation:rise .35s both; }
+  #rotable tr.r:hover td { background:#fafbfc; }
+  #rotable tr.flash td { animation:flash 1.6s ease-out; }
+  #rotable tr.lastoff td:first-child { box-shadow:inset 3px 0 0 var(--accent); }
+  .steps { display:flex; gap:3px; align-items:center; }
+  .steps i { width:18px; height:6px; border-radius:3px; background:#e4e7ec; transition:background .4s; }
+  .steps i.done { background:var(--ok); } .steps i.paused { background:#f79009; }
+  .seen { display:flex; gap:4px; flex-wrap:wrap; margin-top:4px; }
+  .seen span { font-size:11px; padding:0 6px; border-radius:99px; background:#f2f4f7; color:var(--muted); }
+  .seen span.y { background:#ecfdf3; color:var(--ok); }
+  .simbox { display:flex; gap:4px; } .simbox input { width:130px; }
+  .stage-sel { border-radius:99px; padding:3px 8px; font-size:12px; }
+  .ro-actions { display:flex; gap:4px; } .ro-actions .btn { padding:3px 8px; font-size:12px; }
+  .btn.next { animation:pulse 2s infinite; }
+  .btn.danger { color:var(--bad); border-color:#fecdca; }
+  #toast { position:fixed; right:18px; bottom:18px; display:flex; flex-direction:column; gap:8px; z-index:9; }
+  #toast div { background:var(--ink); color:#fff; padding:10px 14px; border-radius:8px; animation:toastIn .25s both; max-width:380px; box-shadow:0 6px 20px rgba(0,0,0,.15); }
+  .secret { font-family:ui-monospace,Consolas,monospace; font-size:18px; background:#f2f4f7; padding:4px 10px; border-radius:6px; letter-spacing:1px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
@@ -63,12 +103,13 @@
   <main id="view"></main>
 </div>
 
+<div id="toast"></div>
 <dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
 
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let token = sessionStorage.getItem("t"), me = null, tab = "live", timer = null, staffCache = [];
+let token = sessionStorage.getItem("t"), me = null, tab = sessionStorage.getItem("tab") || "rollout", timer = null, staffCache = [];
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
@@ -93,13 +134,14 @@ $("#lp").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#lb").cl
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); signOut(); };
 function signOut() { token = null; sessionStorage.removeItem("t"); $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
 
-const TABS = [["live", "Live"], ["staff", "Staff"], ["rules", "Switching rules"], ["calls", "Calls"], ["missed", "Missed"], ["recordings", "Recordings"], ["log", "Switch log"], ["setup", "Setup"]];
+const TABS = [["rollout", "Rollout"], ["live", "Live"], ["staff", "Staff"], ["rules", "Switching rules"], ["calls", "Calls"], ["missed", "Missed"], ["recordings", "Recordings"], ["log", "Switch log"], ["setup", "Setup"]];
 async function start() {
   try { me = (await api("/api/me")).user; } catch { return; }
   $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
   $("#who").textContent = `${me.name} (${me.role})`;
-  $("#nav").innerHTML = TABS.filter(([k]) => me.role === "admin" || !["log", "setup"].includes(k)).map(([k, l]) => `<button data-t="${k}">${l}</button>`).join("");
-  $("#nav").onclick = (e) => { if (e.target.dataset.t) { tab = e.target.dataset.t; render(); } };
+  $("#nav").innerHTML = TABS.filter(([k]) => me.role === "admin" || !["log", "setup", "rollout"].includes(k)).map(([k, l]) => `<button data-t="${k}">${l}</button>`).join("");
+  $("#nav").onclick = (e) => { if (e.target.dataset.t) { tab = e.target.dataset.t; sessionStorage.setItem("tab", tab); render(); } };
+  if (me.role !== "admin" && tab === "rollout") tab = "live";
   render();
 }
 
@@ -111,6 +153,157 @@ async function render() {
 }
 
 const VIEWS = {
+
+  async rollout(v) {
+    const STAGE = {
+      not_started: ["Not started", "#d0d5dd"], sim_added: ["SIM added", "#84adff"], app_ready: ["App signed in", "#6172f3"],
+      outbound_ok: ["Outbound tested", "#2e90fa"], inbound_ok: ["Inbound tested", "#15b79e"], live: ["Live", "#12b76a"], paused: ["Paused", "#f79009"],
+    };
+    const FLOW = ["not_started", "sim_added", "app_ready", "outbound_ok", "inbound_ok", "live"];
+    const st = ro.state;
+    const data = await api("/api/rollout");
+    const rows = data.rows;
+    const count = (k) => rows.filter((r) => r.stage === k).length;
+    const live = count("live"), total = rows.length || 1;
+    const pct = Math.round((live / total) * 100);
+    const doneish = rows.filter((r) => FLOW.indexOf(r.stage) >= 1).length;
+    const lo = data.lastTouched;
+    const loRow = lo && rows.find((r) => r.extension === lo.extension);
+    const next = (() => {
+      const order = rows.map((r) => r.extension);
+      const start = lo ? order.indexOf(lo.extension) : -1;
+      for (let i = 1; i <= order.length; i++) { const r = rows[(start + i) % order.length]; if (r && r.stage === "not_started") return r; }
+      return null;
+    })();
+    const ago = (iso) => { if (!iso) return ""; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+
+    const filtered = rows.filter((r) => (st.stage === "all" || r.stage === st.stage) &&
+      (!st.q || [r.extension, r.name, r.number, r.staff?.mobile, r.staff?.username, r.notes].join(" ").toLowerCase().includes(st.q.toLowerCase())));
+
+    v.innerHTML = `
+      ${!rows.length ? `<div class="banner warn">The list is empty. Press <b>Refresh from Vonage</b> to load every extension and its number.</div>` : ""}
+      <div class="card ro-hero">
+        <div class="ring"><svg width="96" height="96"><circle class="bg" cx="48" cy="48" r="40"/><circle class="fg" cx="48" cy="48" r="40" stroke-dasharray="251.3" stroke-dashoffset="251.3"/></svg><b>${pct}%</b></div>
+        <div>
+          <h2 style="margin:0">Rollout: ${live} of ${rows.length} numbers live</h2>
+          <div class="muted">${doneish} started · ${count("not_started")} not started · ${count("paused")} paused</div>
+          <div class="segbar">${FLOW.concat("paused").map((k) => `<i data-w="${(count(k) / total) * 100}" style="background:${STAGE[k][1]}" title="${STAGE[k][0]}: ${count(k)}"></i>`).join("")}</div>
+          <div class="legend">${FLOW.concat("paused").map((k) => `<span style="--c:${STAGE[k][1]}">${STAGE[k][0]} ${count(k)}</span>`).join("")}</div>
+        </div>
+        <div class="left-off">
+          <div class="muted" style="font-size:12px">Where you left off</div>
+          ${lo ? `<div><b>Ext ${esc(lo.extension)}</b> ${esc(loRow?.name || "")}</div><div class="muted" style="font-size:12px">${esc(STAGE[lo.stage]?.[0] || lo.stage)} · ${ago(lo.at)} · ${esc(lo.by || "")}</div>
+            <button class="btn" id="jump" style="margin-top:6px">Show it</button>` : `<div class="muted">Nothing changed yet.</div>`}
+          ${next ? `<button class="btn primary next" id="next" style="margin-top:6px">Next up: ext ${esc(next.extension)}</button>` : ""}
+        </div>
+      </div>
+      <div class="card">
+        <div class="row" style="align-items:center">
+          <input id="roq" placeholder="Search extension, name, number, SIM, notes" value="${esc(st.q)}" style="flex:1;min-width:220px">
+          <button class="btn" id="rosync">Refresh from Vonage</button>
+          <button class="btn" id="roadd">Add line</button>
+          <button class="btn" id="roexp">Export CSV</button>
+        </div>
+        <div class="chips" style="margin:6px 0 10px">
+          <button class="chip ${st.stage === "all" ? "on" : ""}" data-f="all">All<em>${rows.length}</em></button>
+          ${FLOW.concat("paused").map((k) => `<button class="chip ${st.stage === k ? "on" : ""}" data-f="${k}">${STAGE[k][0]}<em>${count(k)}</em></button>`).join("")}
+        </div>
+        <table id="rotable"><tr><th>Ext</th><th>Name</th><th>Company number</th><th>Staff SIM</th><th>App sign-in</th><th>Progress</th><th>Stage</th><th>Notes</th><th>Last change</th><th></th></tr>
+        ${filtered.map((r, i) => {
+          const at = FLOW.indexOf(r.stage);
+          return `<tr class="r ${lo?.extension === r.extension ? "lastoff" : ""}" data-ext="${esc(r.extension)}" style="animation-delay:${Math.min(i, 30) * 18}ms">
+            <td><b>${esc(r.extension)}</b>${r.source === "manual" ? ` <span class="pill">manual</span>` : ""}</td>
+            <td>${esc(r.name)}</td>
+            <td>${esc(r.number || "")}</td>
+            <td><div class="simbox"><input data-sim value="${esc(r.staff?.mobile || "")}" placeholder="SIM number"><button class="btn" data-savesim>${r.staff ? "Save" : "Add"}</button></div></td>
+            <td>${r.staff ? `<code>${esc(r.staff.username)}</code>` : `<span class="muted">—</span>`}</td>
+            <td><div class="steps">${FLOW.slice(1).map((k, j) => `<i class="${r.stage === "paused" ? "paused" : at >= j + 1 ? "done" : ""}" title="${STAGE[k][0]}"></i>`).join("")}</div>
+              <div class="seen"><span class="${r.seen.sim ? "y" : ""}">SIM</span><span class="${r.seen.app ? "y" : ""}">app</span><span class="${r.seen.outbound ? "y" : ""}" title="${esc(r.seen.outbound ? t(r.seen.outbound) : "")}">outbound</span><span class="${r.seen.inbound_rule === "on" ? "y" : ""}">inbound</span></div></td>
+            <td><select class="stage-sel" data-stage style="background:${STAGE[r.stage][1]}22;border-color:${STAGE[r.stage][1]}">${Object.keys(STAGE).map((k) => `<option value="${k}" ${k === r.stage ? "selected" : ""}>${STAGE[k][0]}</option>`).join("")}</select></td>
+            <td><input data-notes value="${esc(r.notes || "")}" placeholder="Add a note" style="width:160px"></td>
+            <td class="muted" style="font-size:12px">${r.updated_at ? `${ago(r.updated_at)}<br>${esc(r.updated_by || "")}` : ""}</td>
+            <td><div class="ro-actions"><button class="btn" data-edit>Edit</button><button class="btn danger" data-del>Remove</button></div></td></tr>`;
+        }).join("") || `<tr><td colspan="10" class="muted">Nothing matches.</td></tr>`}
+        </table>
+        <p class="muted" style="font-size:12px">Stages move forward by themselves when the switch sees the step happen (SIM saved, app signed in, a tap-to-call moved). Mark <b>Inbound tested</b> and <b>Live</b> yourself.</p>
+      </div>`;
+
+    requestAnimationFrame(() => {
+      $(".ring .fg", v).style.strokeDashoffset = String(251.3 * (1 - live / total));
+      v.querySelectorAll(".segbar i").forEach((i) => (i.style.width = i.dataset.w + "%"));
+    });
+    if (ro.flash) { const tr = v.querySelector(`tr[data-ext="${CSS.escape(ro.flash)}"]`); if (tr) { tr.classList.add("flash"); tr.scrollIntoView({ block: "center", behavior: "smooth" }); } ro.flash = null; }
+
+    const reload = (flash) => { ro.flash = flash || null; return VIEWS.rollout(v); };
+    const put = async (ext, body, msg) => {
+      try {
+        const r = await api(`/api/rollout/${encodeURIComponent(ext)}`, { method: "PUT", body });
+        if (r.newPassword) showLogin(ext, r.username, r.newPassword);
+        toast(msg || `Ext ${ext} saved`);
+        await reload(ext);
+      } catch (e) { toast(e.message, true); }
+    };
+
+    let qTimer;
+    $("#roq", v).oninput = (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { st.q = e.target.value; reload().then(() => { const q = $("#roq", v); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }); }, 250); };
+    v.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { st.stage = b.dataset.f; reload(); }));
+    $("#rosync", v).onclick = async (e) => {
+      e.target.disabled = true; e.target.textContent = "Loading from Vonage…";
+      try { const r = await api("/api/rollout/sync", { method: "POST" }); toast(`${r.total} extensions loaded, ${r.added} new`); } catch (err) { toast(err.message, true); }
+      reload();
+    };
+    $("#roexp", v).onclick = async () => {
+      const res = await fetch("/api/rollout/export", { headers: { Authorization: "Bearer " + token } });
+      if (!res.ok) return toast("Export failed", true);
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await res.blob()), download: `rollout-${new Date().toISOString().slice(0, 10)}.csv` });
+      a.click(); URL.revokeObjectURL(a.href); toast("Exported");
+    };
+    $("#roadd", v).onclick = () => openForm("Add a line by hand", [
+      { name: "extension", label: "Extension", placeholder: "470" },
+      { name: "name", label: "Name" },
+      { name: "number", label: "Company number", placeholder: "0892587 1393" },
+      { name: "notes", label: "Notes", type: "textarea" },
+    ], async (d) => { await api("/api/rollout", { method: "POST", body: d }); ro.flash = d.extension; toast(`Ext ${d.extension} added`); });
+    const jump = $("#jump", v); if (jump) jump.onclick = () => { st.stage = "all"; st.q = ""; reload(lo.extension); };
+    const nx = $("#next", v); if (nx) nx.onclick = () => { st.stage = "all"; st.q = ""; ro.flash = next.extension; reload(next.extension).then(() => v.querySelector(`tr[data-ext="${CSS.escape(next.extension)}"] [data-sim]`)?.focus()); };
+
+    v.querySelectorAll("tr[data-ext]").forEach((tr) => {
+      const ext = tr.dataset.ext, row = rows.find((r) => r.extension === ext);
+      $("[data-savesim]", tr).onclick = () => put(ext, { sim: $("[data-sim]", tr).value }, `Ext ${ext}: SIM saved`);
+      $("[data-sim]", tr).onkeydown = (e) => { if (e.key === "Enter") $("[data-savesim]", tr).click(); };
+      $("[data-stage]", tr).onchange = (e) => put(ext, { stage: e.target.value }, `Ext ${ext}: ${STAGE[e.target.value][0]}`);
+      $("[data-notes]", tr).onchange = (e) => put(ext, { notes: e.target.value }, `Ext ${ext}: note saved`);
+      $("[data-edit]", tr).onclick = () => openForm(`Edit ext ${ext}`, [
+        { name: "name", label: "Name", value: row.name },
+        { name: "number", label: "Company number (caller ID, and what the app dials)", value: row.number },
+        { name: "sim", label: "Staff SIM", value: row.staff?.mobile },
+        ...(row.staff ? [] : [{ name: "username", label: "App username", placeholder: `ext${ext}` }]),
+        { name: "password", label: row.staff ? "New app password (leave empty to keep)" : "App password (empty = make one up)", type: "password" },
+        { name: "stage", label: "Stage", type: "select", value: row.stage, options: Object.keys(STAGE).map((k) => [k, STAGE[k][0]]) },
+        { name: "notes", label: "Notes", type: "textarea", value: row.notes },
+      ], async (d) => {
+        if (!d.password) delete d.password; if (!d.username) delete d.username;
+        if (!d.sim && !row.staff) delete d.sim;
+        const r = await api(`/api/rollout/${encodeURIComponent(ext)}`, { method: "PUT", body: d });
+        if (r.newPassword) setTimeout(() => showLogin(ext, r.username, r.newPassword), 50);
+        ro.flash = ext; toast(`Ext ${ext} saved`);
+      });
+      $("[data-del]", tr).onclick = () => {
+        const f = $("#dlgForm");
+        f.innerHTML = `<h2>Remove ext ${esc(ext)}?</h2>
+          <p>${row.staff ? `This deletes the app sign-in <code>${esc(row.staff.username)}</code> (SIM ${esc(row.staff.mobile || "")}). That phone can no longer place calls.` : "This line has no app sign-in yet."}</p>
+          <div class="row"><button class="btn primary" value="reset">Reset to not started</button><button class="btn danger" value="remove">Remove from the list</button><button class="btn" value="cancel">Cancel</button></div>`;
+        $("#dlg").showModal();
+        f.onsubmit = async (e) => {
+          const mode = e.submitter?.value;
+          if (mode !== "reset" && mode !== "remove") return;
+          e.preventDefault();
+          try { await api(`/api/rollout/${encodeURIComponent(ext)}?mode=${mode}`, { method: "DELETE" }); $("#dlg").close(); toast(mode === "remove" ? `Ext ${ext} removed` : `Ext ${ext} reset`); reload(mode === "reset" ? ext : null); }
+          catch (err) { toast(err.message, true); }
+        };
+      };
+    });
+  },
   async live(v) {
     const draw = async () => {
       const [st, live, staff] = await Promise.all([api("/api/status"), api("/api/live"), api("/api/staff")]);
@@ -208,6 +401,23 @@ const VIEWS = {
     };
   },
 };
+
+
+const ro = { state: { q: "", stage: "all" }, flash: null };
+function toast(msg, bad) {
+  const d = document.createElement("div");
+  d.textContent = msg; if (bad) d.style.background = "var(--bad)";
+  $("#toast").appendChild(d); setTimeout(() => { d.style.transition = "opacity .3s"; d.style.opacity = "0"; setTimeout(() => d.remove(), 300); }, bad ? 5000 : 2500);
+}
+function showLogin(ext, username, password) {
+  const f = $("#dlgForm");
+  f.innerHTML = `<h2>App sign-in for ext ${esc(ext)}</h2>
+    <p>Give these to the staff member. The password is shown only now.</p>
+    <p>Username <span class="secret">${esc(username)}</span></p><p>Password <span class="secret">${esc(password)}</span></p>
+    <div class="row"><button class="btn primary" value="ok">Done</button></div>`;
+  $("#dlg").showModal();
+  f.onsubmit = () => {};
+}
 
 function openForm(title, fields, onSave) {
   const f = $("#dlgForm");

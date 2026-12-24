@@ -7,7 +7,7 @@ import { startEngine } from "./engine";
 import { handle } from "./server";
 import { startSync } from "./sync";
 
-console.log(`Dialer switch v2.1 (tap-to-call, dial-in)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
+console.log(`Dialer switch v2.2 (tap-to-call, dial-in, fast)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
 
 // The admin account always uses ADMIN_USERNAME / ADMIN_PASSWORD from .env (change them there and restart).
 const adminName = config.adminUsername.toLowerCase();

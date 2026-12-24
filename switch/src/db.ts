@@ -100,6 +100,18 @@ CREATE TABLE IF NOT EXISTS log (
   detail TEXT
 );
 CREATE INDEX IF NOT EXISTS log_at ON log(at);
+CREATE TABLE IF NOT EXISTS rollout (
+  extension TEXT PRIMARY KEY,                    -- Vonage extension, e.g. 464
+  name TEXT,                                     -- Vonage user on that extension
+  login TEXT,
+  number TEXT,                                   -- company number (DID) on the extension, E.164
+  staff_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+  stage TEXT NOT NULL DEFAULT 'not_started',     -- not_started | sim_added | app_ready | outbound_ok | inbound_ok | live | paused
+  notes TEXT,
+  source TEXT NOT NULL DEFAULT 'vonage',         -- vonage | manual
+  updated_at TEXT,
+  updated_by TEXT
+);
 `);
 
 export function addLog(level: string, message: string, detail?: unknown, actor?: string) {

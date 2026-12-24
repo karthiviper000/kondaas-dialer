@@ -41,10 +41,14 @@ async function connectPending(c: LiveCall, p: Pending) {
   });
   try {
     const how = await vonage.redirect(c.call_id, { type: "pstn", destination: p.customer }, p.callerId || undefined);
-    db.query("UPDATE calls SET vonage_call_id = ?, result = 'in_progress' WHERE id = ?").run(c.call_id, p.dbId);
-    addLog("switch", `Tap-to-call: ${p.staffName}'s call moved to ${mask(p.customer)} (${how}, ${Date.now() - started} ms; status was ${c.status})`, { callId: c.call_id });
+    db.query("UPDATE OR IGNORE calls SET vonage_call_id = ?, result = 'in_progress' WHERE id = ?").run(c.call_id, p.dbId);
+    addLog(
+      "switch",
+      `Tap-to-call: ${p.staffName}'s call moved to ${mask(p.customer)} (${how}). Call seen ${Math.round((started - p.at) / 100) / 10}s after the tap, status "${c.status}"; Vonage took ${Date.now() - started} ms to move it`,
+      { callId: c.call_id, legs: (c.legs ?? []).map((l: any) => `${l.extension ?? ""}:${l.status ?? ""}`) },
+    );
   } catch (e) {
-    db.query("UPDATE calls SET vonage_call_id = ?, result = 'failed' WHERE id = ?").run(c.call_id, p.dbId);
+    db.query("UPDATE OR IGNORE calls SET vonage_call_id = ?, result = 'failed' WHERE id = ?").run(c.call_id, p.dbId);
     addLog("error", `Tap-to-call: could not move ${p.staffName}'s call to ${mask(p.customer)}: ${e}`, { callId: c.call_id, status: c.status });
   }
 }
@@ -259,7 +263,9 @@ export function startEngine() {
       engineState.lastError = String(e);
       if (errors === 1 || errors % 40 === 0) addLog("error", `Polling Vonage failed: ${e}`);
     }
-    setTimeout(loop, errors ? Math.min(30_000, config.switching.pollMs * 2 ** Math.min(errors, 5)) : config.switching.pollMs);
+    // While a tap-to-call is waiting, look 3x a second so the staff call is moved the moment it appears.
+    const every = pending.size ? Math.min(300, config.switching.pollMs) : config.switching.pollMs;
+    setTimeout(loop, errors ? Math.min(30_000, config.switching.pollMs * 2 ** Math.min(errors, 5)) : every);
   };
   loop();
 }

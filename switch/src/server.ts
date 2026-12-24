@@ -4,7 +4,7 @@ import { createSession, dropSession, hashPassword, publicStaff, sessionUser, ver
 import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
 import { addLog, db, nowIso, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
-import { mask, toE164 } from "./phone";
+import { last10, mask, sameNumber, toE164 } from "./phone";
 import { missedNotReturned, syncState } from "./sync";
 import { vonage, VonageError } from "./vonage";
 
@@ -48,7 +48,9 @@ function requestDialin(staff: Staff, customerRaw: string) {
   const customer = toE164(customerRaw);
   if (!customer) throw new Error("Not a valid customer number");
   if (!staff.mobile) throw new Error("Your mobile number is not set in the dashboard");
-  const dial = staff.vonage_number || config.vonage.dialInNumber;
+  // DIAL_IN_NUMBER (a line that answers by itself, e.g. a Virtual Receptionist) wins over the staff's own
+  // number, so nobody's desk phone rings. The customer still sees the staff's company number.
+  const dial = config.vonage.dialInNumber || staff.vonage_number;
   if (!dial) throw new Error("No company number to call: set this staff member's Vonage number in the dashboard");
   const ins = db
     .query("INSERT INTO calls(vonage_call_id, direction, customer_number, staff_id, started_at, result, source) VALUES (?,?,?,?,?,?,?)")
@@ -254,6 +256,246 @@ route("GET", "/api/recordings/:id/audio", LEADS, async (req, p, u) => {
 route("GET", "/api/log", ADMIN, (req) => {
   const level = new URL(req.url).searchParams.get("level");
   return json(db.query(`SELECT * FROM log ${level ? "WHERE level = ?" : ""} ORDER BY id DESC LIMIT 500`).all(...(level ? [level] : [])));
+});
+
+// ---------- rollout: switching numbers over one by one ----------
+const STAGES = ["not_started", "sim_added", "app_ready", "outbound_ok", "inbound_ok", "live", "paused"] as const;
+
+type RolloutRow = {
+  extension: string; name: string | null; login: string | null; number: string | null; staff_id: number | null;
+  stage: string; notes: string | null; source: string; updated_at: string | null; updated_by: string | null;
+};
+
+/** Rollout rows with what the switch can see for itself: app signed in, a tap call moved, an inbound rule. */
+function rolloutRows() {
+  const rows = db.query("SELECT * FROM rollout").all() as RolloutRow[];
+  const staff = new Map((db.query("SELECT * FROM staff").all() as Staff[]).map((s) => [s.id, s]));
+  const appIn = new Set((db.query("SELECT DISTINCT actor FROM log WHERE message = 'app sign-in' AND actor IS NOT NULL").all() as { actor: string }[]).map((r) => r.actor));
+  const tapOk = new Map(
+    (db.query("SELECT staff_id, MAX(started_at) at FROM calls WHERE source = 'tap' AND vonage_call_id NOT LIKE 'tap-%' AND result != 'failed' GROUP BY staff_id").all() as { staff_id: number; at: string }[]).map((r) => [r.staff_id, r.at]),
+  );
+  const rules = db.query("SELECT match_number, enabled FROM rules").all() as { match_number: string; enabled: number }[];
+  // Move a line forward by itself when the switch has seen the next step happen (never backwards, never out of "paused").
+  const order = ["not_started", "sim_added", "app_ready", "outbound_ok"];
+  for (const r of rows) {
+    const s = r.staff_id ? staff.get(r.staff_id) : undefined;
+    if (!s || !order.includes(r.stage)) continue;
+    const reached = tapOk.has(s.id) ? "outbound_ok" : appIn.has(s.username) ? "app_ready" : s.mobile ? "sim_added" : "not_started";
+    if (order.indexOf(reached) > order.indexOf(r.stage)) {
+      db.query("UPDATE rollout SET stage = ? WHERE extension = ?").run(reached, r.extension);
+      addLog("info", `Rollout ext ${r.extension}: moved to ${reached} (seen by the switch)`);
+      r.stage = reached;
+    }
+  }
+  return rows
+    .map((r) => {
+      const s = r.staff_id ? staff.get(r.staff_id) : undefined;
+      const rule = rules.find((x) => x.match_number === r.extension || (r.number && sameNumber(x.match_number, r.number)));
+      return {
+        ...r,
+        staff: s ? { id: s.id, username: s.username, name: s.name, mobile: s.mobile, vonage_number: s.vonage_number, active: s.active } : null,
+        seen: {
+          sim: !!s?.mobile,
+          app: !!s && appIn.has(s.username),
+          outbound: s ? tapOk.get(s.id) ?? null : null,
+          inbound_rule: rule ? (rule.enabled ? "on" : "off") : null,
+        },
+      };
+    })
+    .sort((a, b) => Number(a.extension) - Number(b.extension) || a.extension.localeCompare(b.extension));
+}
+
+route("GET", "/api/rollout", ADMIN, () => {
+  const rows = rolloutRows();
+  const last = rows.filter((r) => r.updated_at).sort((a, b) => b.updated_at!.localeCompare(a.updated_at!))[0] ?? null;
+  return json({ stages: STAGES, rows, lastTouched: last ? { extension: last.extension, at: last.updated_at, by: last.updated_by, stage: last.stage } : null });
+});
+
+/** Pull every extension and its number from Vonage; keeps stages, SIMs and notes already entered. */
+route("POST", "/api/rollout/sync", ADMIN, async (_r, _p, u) => {
+  const [ext, users] = await Promise.all([vonage.extensions(), vonage.users()]);
+  const byUser = new Map(users.map((x: any) => [x.id, x]));
+  let added = 0;
+  const up = db.query(
+    `INSERT INTO rollout(extension, name, login, number, source) VALUES (?,?,?,?, 'vonage')
+     ON CONFLICT(extension) DO UPDATE SET name = excluded.name, login = excluded.login, number = COALESCE(excluded.number, rollout.number)`,
+  );
+  for (const e of ext) {
+    const user: any = byUser.get(e.user?.id ?? e.user) ?? e.user ?? {};
+    const extension = String(e.extension_number ?? "").trim();
+    if (!extension) continue;
+    const before = db.query("SELECT 1 FROM rollout WHERE extension = ?").get(extension);
+    const num = (e.dids ?? [])[0] ?? null;
+    up.run(extension, [user.first_name, user.last_name].filter(Boolean).join(" ") || user.login_name || null, user.login_name ?? null, num ? toE164(String(num)) ?? String(num) : null);
+    if (!before) added++;
+  }
+  // Link staff already set up by hand (same extension) so earlier work shows as done.
+  db.exec(`UPDATE rollout SET staff_id = (SELECT id FROM staff WHERE staff.extension = rollout.extension AND staff.role = 'staff' ORDER BY id LIMIT 1)
+           WHERE staff_id IS NULL AND EXISTS (SELECT 1 FROM staff WHERE staff.extension = rollout.extension AND staff.role = 'staff')`);
+  db.exec(`UPDATE rollout SET stage = 'sim_added' WHERE stage = 'not_started' AND staff_id IN (SELECT id FROM staff WHERE mobile IS NOT NULL)`);
+  addLog("audit", `Rollout list refreshed from Vonage: ${ext.length} extensions, ${added} new`, null, u!.username);
+  return json({ total: ext.length, added });
+});
+
+/** Add a line by hand (e.g. if Vonage can't be reached). */
+route("POST", "/api/rollout", ADMIN, async (req, _p, u) => {
+  const b = await body(req);
+  const extension = String(b.extension ?? "").trim();
+  if (!extension) return fail(400, "Extension is required");
+  try {
+    db.query("INSERT INTO rollout(extension, name, number, notes, source, updated_at, updated_by) VALUES (?,?,?,?, 'manual', ?, ?)").run(
+      extension, b.name || null, b.number ? toE164(b.number) ?? b.number : null, b.notes || null, nowIso(), u!.username,
+    );
+  } catch (e) {
+    return fail(409, String(e).includes("UNIQUE") ? `Extension ${extension} is already in the list` : String(e));
+  }
+  addLog("audit", `Rollout: added extension ${extension} by hand`, null, u!.username);
+  return json({ ok: true });
+});
+
+/**
+ * Change one line: SIM, company number, stage, notes, sign-in. Entering a SIM creates (or updates) the
+ * staff member for that extension, so the app can sign in with it.
+ */
+route("PUT", "/api/rollout/:ext", ADMIN, async (req, p, u) => {
+  const r = db.query("SELECT * FROM rollout WHERE extension = ?").get(p.ext!) as RolloutRow | null;
+  if (!r) return fail(404, "Extension not in the list");
+  const b = await body(req);
+  const changes: string[] = [];
+  let staffId = r.staff_id;
+  let newPassword: string | null = null;
+
+  if ("number" in b) {
+    const n = b.number ? toE164(b.number) : null;
+    if (b.number && !n) return fail(400, "Company number is not valid");
+    db.query("UPDATE rollout SET number = ? WHERE extension = ?").run(n, r.extension);
+    r.number = n;
+    changes.push("number");
+  }
+  if ("name" in b) {
+    db.query("UPDATE rollout SET name = ? WHERE extension = ?").run(b.name || null, r.extension);
+    r.name = b.name || null;
+    changes.push("name");
+  }
+
+  if ("sim" in b || b.password || b.username) {
+    const sim = "sim" in b ? (b.sim ? toE164(b.sim) : null) : undefined;
+    if (b.sim && !sim) return fail(400, "SIM number is not valid");
+    const existing = staffId ? (db.query("SELECT * FROM staff WHERE id = ?").get(staffId) as Staff | null) : null;
+    try {
+      if (existing) {
+        const f: Record<string, unknown> = { extension: r.extension, vonage_number: r.number, name: r.name || existing.name, active: 1 };
+        if (sim !== undefined) f.mobile = sim;
+        if (b.password) f.password_hash = await hashPassword(String(b.password));
+        db.query(`UPDATE staff SET ${Object.keys(f).map((k) => `${k} = ?`).join(", ")} WHERE id = ?`).run(...(Object.values(f) as any[]), existing.id);
+        if (b.password) db.query("DELETE FROM sessions WHERE staff_id = ?").run(existing.id);
+      } else {
+        if (!sim) return fail(400, "Enter the staff member's SIM number first");
+        const username = String(b.username || `ext${r.extension}`).trim().toLowerCase();
+        newPassword = b.password ? String(b.password) : String(Math.floor(100000 + Math.random() * 900000));
+        const ins = db
+          .query("INSERT INTO staff(name, username, password_hash, role, extension, vonage_number, mobile, status) VALUES (?,?,?,?,?,?,?,?)")
+          .run(r.name || `Extension ${r.extension}`, username, await hashPassword(newPassword), "staff", r.extension, r.number, sim, "available");
+        staffId = Number(ins.lastInsertRowid);
+        db.query("UPDATE rollout SET staff_id = ? WHERE extension = ?").run(staffId, r.extension);
+        if (r.stage === "not_started") b.stage = b.stage ?? "sim_added";
+        if (b.password) newPassword = null; // they typed it, no need to show it back
+      }
+    } catch (e) {
+      return fail(409, String(e).includes("UNIQUE") ? "That SIM or username is already used by another staff member" : String(e));
+    }
+    changes.push("sign-in/SIM");
+  }
+
+  if (b.stage) {
+    if (!STAGES.includes(b.stage)) return fail(400, "Unknown stage");
+    db.query("UPDATE rollout SET stage = ? WHERE extension = ?").run(b.stage, r.extension);
+    changes.push(`stage ${b.stage}`);
+  }
+  if ("notes" in b) {
+    db.query("UPDATE rollout SET notes = ? WHERE extension = ?").run(b.notes || null, r.extension);
+    changes.push("notes");
+  }
+  db.query("UPDATE rollout SET updated_at = ?, updated_by = ? WHERE extension = ?").run(nowIso(), u!.username, r.extension);
+  addLog("audit", `Rollout ext ${r.extension}: ${changes.join(", ") || "touched"}`, null, u!.username);
+  const row = rolloutRows().find((x) => x.extension === r.extension);
+  return json({ row, newPassword, username: row?.staff?.username ?? null });
+});
+
+/** Take an extension back out: removes its staff sign-in (and inbound rule if asked), keeps the line in the list. */
+route("DELETE", "/api/rollout/:ext", ADMIN, (req, p, u) => {
+  const r = db.query("SELECT * FROM rollout WHERE extension = ?").get(p.ext!) as RolloutRow | null;
+  if (!r) return fail(404, "Extension not in the list");
+  const mode = new URL(req.url).searchParams.get("mode") ?? "reset"; // reset | remove
+  if (r.staff_id) {
+    const s = db.query("SELECT username FROM staff WHERE id = ?").get(r.staff_id) as { username: string } | null;
+    db.query("DELETE FROM sessions WHERE staff_id = ?").run(r.staff_id);
+    db.query("UPDATE calls SET staff_id = NULL WHERE staff_id = ?").run(r.staff_id);
+    db.query("UPDATE rules SET owner_staff_id = NULL WHERE owner_staff_id = ?").run(r.staff_id);
+    db.query("DELETE FROM staff WHERE id = ?").run(r.staff_id);
+    addLog("audit", `Rollout ext ${r.extension}: removed staff sign-in ${s?.username ?? r.staff_id}`, null, u!.username);
+  }
+  if (mode === "remove") db.query("DELETE FROM rollout WHERE extension = ?").run(r.extension);
+  else db.query("UPDATE rollout SET staff_id = NULL, stage = 'not_started', updated_at = ?, updated_by = ? WHERE extension = ?").run(nowIso(), u!.username, r.extension);
+  addLog("audit", `Rollout ext ${r.extension}: ${mode === "remove" ? "removed from the list" : "reset to not started"}`, null, u!.username);
+  return json({ ok: true });
+});
+
+route("GET", "/api/rollout/export", ADMIN, (_r, _p, u) => {
+  const cell = (v: unknown) => {
+    const t = String(v ?? "");
+    return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const head = ["Extension", "Name", "Company number", "Staff SIM", "App username", "Stage", "App signed in", "Outbound test OK", "Inbound rule", "Notes", "Last change", "Changed by"];
+  const lines = rolloutRows().map((r) =>
+    [r.extension, r.name, r.number, r.staff?.mobile, r.staff?.username, r.stage, r.seen.app ? "yes" : "no", r.seen.outbound ?? "", r.seen.inbound_rule ?? "", r.notes, r.updated_at, r.updated_by].map(cell).join(","),
+  );
+  addLog("audit", "Rollout exported to CSV", null, u!.username);
+  return new Response("\uFEFF" + [head.join(","), ...lines].join("\r\n"), {
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="rollout-${new Date().toISOString().slice(0, 10)}.csv"` },
+  });
+});
+
+// ---------- recordings for the app: only the signed-in staff member's own calls ----------
+function ownRecordingsWhere(u: Staff): { sql: string; args: string[] } {
+  const keys: string[] = [];
+  if (u.extension) keys.push(u.extension);
+  for (const n of [u.mobile, u.vonage_number]) if (n) keys.push(last10(n));
+  if (!keys.length) return { sql: "0", args: [] };
+  const parts: string[] = [];
+  const args: string[] = [];
+  for (const k of keys) {
+    parts.push("r.extension = ? OR r.caller LIKE ? OR r.dialled LIKE ?");
+    args.push(k, `%${k}`, `%${k}`);
+  }
+  return { sql: `(${parts.join(" OR ")})`, args };
+}
+
+route("GET", "/api/app/recordings", ANY, (req, _p, u) => {
+  const { sql, args } = ownRecordingsWhere(u!);
+  const rows = db
+    .query(
+      `SELECT r.id, r.direction, r.caller, r.dialled, r.started_at, r.duration_s, cu.name customer_name
+       FROM recordings r LEFT JOIN customers cu ON cu.phone = ('+' || REPLACE(REPLACE(CASE WHEN r.direction = 'INBOUND' THEN r.caller ELSE r.dialled END, '+', ''), ' ', ''))
+       WHERE ${sql} ORDER BY r.started_at DESC LIMIT 200`,
+    )
+    .all(...args);
+  return json({ recordings: rows });
+});
+
+route("GET", "/api/app/recordings/:id/audio", ANY, async (_req, p, u) => {
+  const { sql, args } = ownRecordingsWhere(u!);
+  const own = db.query(`SELECT r.id FROM recordings r WHERE r.id = ? AND ${sql}`).get(p.id!, ...args);
+  if (!own) return fail(404, "Not one of your recordings");
+  addLog("audit", `App played/downloaded recording ${p.id}`, null, u!.username);
+  const res = await vonage.recordingAudio(p.id!);
+  return new Response(res.body, {
+    headers: {
+      "Content-Type": res.headers.get("content-type") ?? "audio/mpeg",
+      "Content-Disposition": `attachment; filename="recording-${p.id}.mp3"`,
+      "Cache-Control": "no-store",
+    },
+  });
 });
 
 // ---------- Android app ----------
