@@ -13,9 +13,9 @@ class Store(context: Context) {
         get() = p.getString("server", "") ?: ""
         set(v) = p.edit().putString("server", v.trimEnd('/')).apply()
 
-    /** kondaas | red | dark | christmas */
+    /** midnight | kondaas | red | dark | christmas */
     var theme: String
-        get() = p.getString("theme", "kondaas") ?: "kondaas"
+        get() = p.getString("theme", "midnight") ?: "midnight"
         set(v) = p.edit().putString("theme", v).apply()
 
     /** 1 = ACTION_CALL (v2.2), 2 = TelecomManager.placeCall */

@@ -145,7 +145,7 @@ class MainActivity : AppCompatActivity() {
         val root = Ui.vbox(c).apply { setBackgroundColor(Pal.bg) }
 
         // Header (with snow in the Christmas theme)
-        val headerFrame = FrameLayout(c).apply { setBackgroundColor(Pal.primary) }
+        val headerFrame = FrameLayout(c).apply { setBackgroundColor(Pal.header) }
         if (Pal.t.snow) headerFrame.addView(SnowView(c), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val header = Ui.hbox(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 18), Ui.dp(c, 8), Ui.dp(c, 16)) }
         val titles = Ui.vbox(c)

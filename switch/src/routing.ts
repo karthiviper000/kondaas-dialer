@@ -45,6 +45,8 @@ export function ensureRuleForStaff(staffId: number, actor?: string): number | nu
   const s = db.query("SELECT * FROM staff WHERE id = ?").get(staffId) as Staff | null;
   if (!s || s.role === "admin" || !s.extension || !s.active) return null; // staff and team leads take calls
   const ext = String(s.extension).trim();
+  // Show this person on the Rollout page too, however they were added.
+  db.query("UPDATE rollout SET staff_id = ?, stage = CASE WHEN stage = 'not_started' AND ? IS NOT NULL THEN 'sim_added' ELSE stage END WHERE extension = ? AND staff_id IS NULL").run(s.id, s.mobile, ext);
   let rule = db.query("SELECT id FROM rules WHERE match_number = ?").get(ext) as { id: number } | null;
   if (!rule) {
     const r = db

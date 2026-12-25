@@ -115,6 +115,16 @@ export function overview() {
     )
     .all();
 
+  // Last 7 days, one row per office day (oldest first; the last one is today so far).
+  const t0 = new Date(since).getTime();
+  const dayQ = db.query(`SELECT COUNT(*) total, COALESCE(SUM(direction = 'inbound'),0) inbound, COALESCE(SUM(direction = 'outbound'),0) outbound,
+    COALESCE(SUM(result = 'missed'),0) missed FROM calls WHERE started_at >= ? AND started_at < ?`);
+  const daily = Array.from({ length: 7 }, (_, i) => {
+    const from = t0 - (6 - i) * 86_400_000;
+    const row = dayQ.get(new Date(from).toISOString(), new Date(from + 86_400_000).toISOString()) as any;
+    return { day: new Date(from + 43_200_000).toISOString(), ...row };
+  });
+
   const addresses = Object.values(networkInterfaces()).flat()
     .filter((n) => n && n.family === "IPv4" && !n.internal)
     .map((n) => `http://${n!.address}:${config.port}`);
@@ -125,6 +135,8 @@ export function overview() {
     switching: { enabled: config.switching.enabled, running: engineState.running, lastPollAt: engineState.lastPollAt, lastError: engineState.lastError },
     kpi: { total: calls.length, inbound, outbound, answered, missed, switched, avg_talk_s: talkN ? Math.round(talk / talkN) : 0 },
     hourly,
+    hour_now: localHour(new Date().toISOString()),
+    daily,
     shifts: Object.values(shifts),
     perStaff: [...perStaff.values()].sort((a, b) => b.switched + b.tap - (a.switched + a.tap)),
     phones,

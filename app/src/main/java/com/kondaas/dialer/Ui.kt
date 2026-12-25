@@ -79,9 +79,15 @@ object Pal {
         val primary: Int, val primaryDark: Int, val accent: Int, val call: Int,
         val bg: Int, val card: Int, val ink: Int, val muted: Int, val line: Int, val keyBg: Int,
         val snow: Boolean = false, val greeting: String = "",
+        /** Header colour; 0 = same as primary. */
+        val header: Int = 0,
     )
 
     val THEMES = listOf(
+        // Same look as the office dashboard: dark teal panels with a bright cyan accent.
+        Theme("midnight", "Midnight (matches the dashboard)", 0xFF27C4CF.toInt(), 0xFF1B343C.toInt(), 0xFFFF7A3D.toInt(), 0xFF22B573.toInt(),
+            0xFF12141D.toInt(), 0xFF1E2129.toInt(), 0xFFEEF4F6.toInt(), 0xFF98A4B0.toInt(), 0xFF323844.toInt(), 0xFF252932.toInt(),
+            header = 0xFF1B343C.toInt()),
         Theme("kondaas", "Kondaas green", 0xFF0F766E.toInt(), 0xFF115E59.toInt(), 0xFFF59E0B.toInt(), 0xFF16A34A.toInt(),
             0xFFF4F7F6.toInt(), 0xFFFFFFFF.toInt(), 0xFF0F172A.toInt(), 0xFF64748B.toInt(), 0xFFE2E8F0.toInt(), 0xFFFFFFFF.toInt()),
         Theme("red", "Kondaas red", 0xFFC62828.toInt(), 0xFF8E1B1B.toInt(), 0xFFF59E0B.toInt(), 0xFF16A34A.toInt(),
@@ -101,6 +107,8 @@ object Pal {
     }
 
     val primary get() = t.primary
+    val header get() = if (t.header != 0) t.header else t.primary
+    val dark get() = t.key == "midnight" || t.key == "dark"
     val primaryDark get() = t.primaryDark
     val accent get() = t.accent
     val call get() = t.call

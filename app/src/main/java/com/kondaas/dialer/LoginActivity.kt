@@ -19,7 +19,16 @@ class LoginActivity : AppCompatActivity() {
         setContentView(R.layout.activity_login)
         Pal.load(Store(this))
         window.statusBarColor = Pal.primaryDark
-        findViewById<android.view.View>(R.id.loginHeader).setBackgroundColor(Pal.primary)
+        findViewById<android.view.View>(R.id.loginHeader).setBackgroundColor(Pal.header)
+        window.navigationBarColor = Pal.bg
+        (findViewById<android.view.View>(R.id.loginHeader).parent.parent as android.view.View).setBackgroundColor(Pal.bg)
+        val tint = android.content.res.ColorStateList.valueOf(Pal.primary)
+        for (id in listOf(R.id.server, R.id.username, R.id.password)) findViewById<EditText>(id).apply {
+            setTextColor(Pal.ink); setHintTextColor(Pal.muted); backgroundTintList = tint
+        }
+        findViewById<Button>(R.id.signIn).apply { backgroundTintList = tint; if (Pal.dark) setTextColor(0xFF06262A.toInt()) }
+        findViewById<Button>(R.id.offline).setTextColor(Pal.primary)
+        findViewById<TextView>(R.id.error).setTextColor(Pal.muted)
         val store = Store(this)
         val server = findViewById<EditText>(R.id.server)
         val username = findViewById<EditText>(R.id.username)
