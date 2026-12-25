@@ -110,7 +110,7 @@ export function overview() {
   const events = db
     .query(
       `SELECT id, at, level, message FROM log
-       WHERE (level = 'switch' OR message LIKE 'Tap-to-call%' OR message LIKE '📱%' OR message LIKE 'Incoming calls%' OR message LIKE 'Rollout%' OR message LIKE 'Contact%' OR message LIKE 'Status%')
+       WHERE (level = 'switch' OR message LIKE 'Tap-to-call%' OR message LIKE '📱%' OR message LIKE 'Incoming calls%' OR message LIKE 'Rollout%' OR message LIKE 'Contact%' OR message LIKE 'Status%' OR message LIKE 'Forwarding%')
        ORDER BY id DESC LIMIT 30`,
     )
     .all();

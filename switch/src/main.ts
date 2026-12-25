@@ -8,7 +8,7 @@ import { syncRouting } from "./routing";
 import { handle, setIpResolver } from "./server";
 import { startSync } from "./sync";
 
-console.log(`Dialer switch v4.0 (new dashboard design)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
+console.log(`Dialer switch v4.1 (leave cover and no-answer rules)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
 
 // The admin account always uses ADMIN_USERNAME / ADMIN_PASSWORD from .env (change them there and restart).
 const adminName = config.adminUsername.toLowerCase();

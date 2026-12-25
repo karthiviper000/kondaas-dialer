@@ -8,8 +8,9 @@
 import { config } from "./config";
 import { addLog, db, nowIso, type Rule, type Staff } from "./db";
 import { last10, mask, sameNumber, toE164 } from "./phone";
+import { activeForward, coverFor, forwardingTick, noAnswerRule, staffTarget, targetFrom, type Target } from "./forwarding";
 import { ruleMembers } from "./routing";
-import { pickStaff, withinOfficeHours } from "./strategy";
+import { isEligible, pickStaff, withinOfficeHours } from "./strategy";
 import { vonage, type LiveCall } from "./vonage";
 
 type Tracked = {
@@ -22,6 +23,11 @@ type Tracked = {
   redirectedAt: number;
   answered: boolean;
   done: boolean; // no more switching for this call (answered, fallback, or given up)
+  target?: Target; // who is being rung now: a person's SIM or an extension
+  keys?: string[]; // every target already rung for this call
+  ownerId?: number | null; // whose number was called
+  listOff?: boolean; // the number's card is Off: only leave cover / no-answer rules apply, not the card's list
+  deskOnly?: boolean; // after the desk, go straight to the owner's no-answer rule
   deskUntil?: number; // desk_first: the desk/app rings on its own until this time
 };
 
@@ -125,49 +131,102 @@ export function ruleFor(c: LiveCall, rs: Rule[]): Rule | undefined {
   return rs.find((r) => targets.some((t) => sameNumber(t, r.match_number) || t === r.match_number));
 }
 
-async function attempt(t: Tracked, calls: LiveCall[]) {
-  // A rule with a list rings only the people on it, in list order; otherwise everyone.
-  const members = t.rule.id ? ruleMembers(t.rule.id).filter((m) => m.active) : [];
-  const staff = members.length ? members : allStaff();
+/** Can this target take the call now? People must be available and not on another call; extensions always can. */
+function usable(t: Tracked, x: Target, calls: LiveCall[]): boolean {
+  if ((t.keys ?? []).includes(x.key)) return false;
+  if (!x.staff) return true;
+  return isEligible(x.staff, { rule: { team: null } as Rule, busyIds: busyStaffIds(calls, [x.staff], t.callId), triedIds: t.tried }) === null;
+}
+
+/** "If X doesn't answer, call Y": follows the rules from X until someone can take the call. */
+function noAnswerTarget(t: Tracked, staffId: number | null | undefined, calls: LiveCall[]): Target | null {
+  const seen = new Set<number>();
+  while (staffId && !seen.has(staffId)) {
+    seen.add(staffId);
+    const rule = noAnswerRule(staffId);
+    const base = rule && targetFrom(rule.target);
+    if (!base) return null;
+    const x = (base.staff && coverFor(base.staff.id)) || base; // Y is away too: use Y's cover
+    if (usable(t, x, calls)) return x;
+    staffId = x.staff?.id ?? null;
+  }
+  return null;
+}
+
+/** The person whose number this is: the list member with this extension, else the first on the list. */
+function ownerOf(rule: Rule): Staff | null {
+  const m = ruleMembers(rule.id).filter((x) => x.active);
+  return m.find((x) => x.extension === rule.match_number) ?? m[0] ?? null;
+}
+
+async function attempt(t: Tracked, calls: LiveCall[], first?: Target | null) {
+  // 1. A target chosen by a leave cover, or the no-answer rule of whoever just didn't pick up.
+  if (first && usable(t, first, calls)) return ring(t, first, "covering while away");
+  // If the number's owner can't be rung at all (busy, offline, on a call), their rule applies straight away.
+  const owner = !first && !t.target && t.ownerId ? allStaff().find((x) => x.id === t.ownerId) : undefined;
+  const skipOwner = !!owner && !coverFor(owner.id) && !usable(t, staffTarget(owner), calls);
+  const next = noAnswerTarget(t, first ? first.staff?.id : t.target ? t.target.staff?.id : t.deskOnly || skipOwner ? t.ownerId : null, calls);
+  if (next) return ring(t, next, first ? `${first.name} can't take it` : skipOwner && !t.deskOnly ? `${owner!.name} can't take it` : `${t.target?.name ?? "the desk"} didn't answer`);
+
+  // 2. The number's own list. Someone who is away is replaced by the person covering for them.
+  const members = t.rule.id && !t.listOff ? ruleMembers(t.rule.id).filter((m) => m.active) : [];
+  const covers = new Map<number, Target>();
+  const staff: Staff[] = [];
+  for (const m of members.length ? members : t.listOff ? [] : allStaff()) {
+    const c = members.length ? coverFor(m.id) : null;
+    if (c && !c.staff) {
+      if (usable(t, c, calls)) { covers.set(m.id, c); staff.push({ ...m, status: "available", leave_until: null }); }
+      continue;
+    }
+    const who = c?.staff ?? m;
+    if (!staff.some((x) => x.id === who.id)) staff.push(who);
+  }
   const lastStaff = t.customer
     ? ((db.query("SELECT last_staff_id FROM customers WHERE phone = ?").get(t.customer) as { last_staff_id: number } | null)?.last_staff_id ?? null)
     : null;
-
-  const pick =
-    t.tried.length >= t.rule.max_attempts
-      ? { staff: null, nextPointer: t.rule.rr_pointer, reason: `tried ${t.tried.length} people` }
-      : pickStaff({
-          rule: t.rule,
-          staff,
-          busyIds: busyStaffIds(calls, staff, t.callId),
-          triedIds: t.tried,
-          lastStaffIdForCustomer: lastStaff,
-          callsToday: callsTodayByStaff(),
-        });
-
-  if (!pick.staff) {
-    t.done = true;
-    const fb = t.rule.fallback_type;
-    if (fb !== "none" && t.rule.fallback_target) {
-      const target = fb === "pstn" ? toE164(t.rule.fallback_target) ?? t.rule.fallback_target : t.rule.fallback_target;
-      addLog("switch", `${t.rule.name}: ${pick.reason}; sending call from ${mask(t.customer)} to fallback ${fb} ${mask(target)}`, { callId: t.callId });
-      if (config.switching.enabled) await vonage.redirect(t.callId, { type: fb, destination: target }).catch((e) => addLog("error", `Fallback redirect failed: ${e}`));
-    } else {
-      addLog("switch", `${t.rule.name}: ${pick.reason}; no fallback set, call stays where it is`, { callId: t.callId });
-    }
-    return;
+  // With a list, everyone on it may be tried once; people reached by other rules don't use up its turns.
+  const limit = members.length ? members.length : t.rule.max_attempts;
+  const usedUp = members.length ? !staff.some((x) => !t.tried.includes(x.id)) : t.tried.length >= limit;
+  const pick = !staff.length || usedUp
+    ? { staff: null, nextPointer: t.rule.rr_pointer, reason: t.tried.length || t.keys?.length ? "nobody answered" : "nobody is free" }
+    : pickStaff({
+        rule: t.rule, staff, busyIds: busyStaffIds(calls, staff, t.callId), triedIds: t.tried,
+        lastStaffIdForCustomer: lastStaff, callsToday: callsTodayByStaff(),
+      });
+  if (pick.staff) {
+    db.query("UPDATE rules SET rr_pointer = ? WHERE id = ?").run(pick.nextPointer, t.rule.id);
+    t.rule.rr_pointer = pick.nextPointer;
+    const cover = covers.get(pick.staff.id);
+    if (cover) t.tried.push(pick.staff.id);
+    return ring(t, cover ?? staffTarget(pick.staff), cover ? `covering for ${pick.staff.name}` : pick.reason);
   }
 
-  const s = pick.staff;
-  t.tried.push(s.id);
-  t.current = s.id;
+  // 3. Nobody left: the number's fallback.
+  t.done = true;
+  const fb = t.rule.fallback_type;
+  if (fb !== "none" && t.rule.fallback_target) {
+    const target = fb === "pstn" ? toE164(t.rule.fallback_target) ?? t.rule.fallback_target : t.rule.fallback_target;
+    addLog("switch", `${t.rule.name}: ${pick.reason}; sending call from ${mask(t.customer)} to fallback ${fb} ${mask(target)}`, { callId: t.callId });
+    if (config.switching.enabled) await vonage.redirect(t.callId, { type: fb, destination: target }).catch((e) => addLog("error", `Fallback redirect failed: ${e}`));
+  } else {
+    addLog("switch", `${t.rule.name}: ${pick.reason}; no fallback set, call stays where it is`, { callId: t.callId });
+  }
+}
+
+/** How long the current target rings before moving on: the person's own no-answer time if set, else the card's. */
+const ringMs = (t: Tracked) => ((t.target?.staff && noAnswerRule(t.target.staff.id)?.seconds) || t.rule.ring_seconds) * 1000;
+
+async function ring(t: Tracked, x: Target, reason: string) {
+  (t.keys ??= []).push(x.key);
+  if (x.staff) t.tried.push(x.staff.id);
+  t.target = x;
+  t.current = x.staff?.id ?? null;
   t.redirectedAt = Date.now();
-  db.query("UPDATE rules SET rr_pointer = ? WHERE id = ?").run(pick.nextPointer, t.rule.id);
-  t.rule.rr_pointer = pick.nextPointer;
-  db.query("UPDATE calls SET staff_id = ?, attempts = ? WHERE id = ?").run(s.id, JSON.stringify(t.tried), t.dbId);
+  db.query("UPDATE calls SET staff_id = ?, attempts = ? WHERE id = ?").run(t.current, JSON.stringify(t.keys), t.dbId);
+  const where = x.type === "pstn" ? `${x.name} (${mask(x.destination)})` : x.name;
 
   if (!config.switching.enabled) {
-    addLog("switch", `DRY RUN ${t.rule.name}: would send call from ${mask(t.customer)} to ${s.name} (${mask(s.mobile)}) – ${pick.reason}`, { callId: t.callId });
+    addLog("switch", `DRY RUN ${t.rule.name}: would send call from ${mask(t.customer)} to ${where}: ${reason}`, { callId: t.callId });
     return;
   }
   try {
@@ -179,12 +238,12 @@ async function attempt(t: Tracked, calls: LiveCall[]) {
     const company =
       (db.query("SELECT number FROM rollout WHERE extension = ?").get(t.rule.match_number) as { number: string } | null)?.number ||
       ruleMembers(t.rule.id).find((m) => m.extension === t.rule.match_number && m.vonage_number)?.vonage_number ||
-      s.vonage_number || "";
+      x.staff?.vonage_number || "";
     if (!company) addLog("warn", `${t.rule.name}: no company number known for ext ${t.rule.match_number}; moving without "from"`, { callId: t.callId });
-    const how = await vonage.redirect(t.callId, { type: "pstn", destination: s.mobile! }, company || undefined);
-    addLog("switch", `${t.rule.name}: call from ${mask(t.customer)} → ${s.name} (${mask(s.mobile)}) – ${pick.reason} [${how}]`, { callId: t.callId });
+    const how = await vonage.redirect(t.callId, { type: x.type, destination: x.destination }, company || undefined);
+    addLog("switch", `${t.rule.name}: call from ${mask(t.customer)} → ${where}: ${reason} [${how}]`, { callId: t.callId });
   } catch (e) {
-    addLog("error", `Redirect to ${s.name} failed: ${e}`, { callId: t.callId });
+    addLog("error", `Redirect to ${x.name} failed: ${e}`, { callId: t.callId });
     t.redirectedAt = 0; // try the next person on the next poll
   }
 }
@@ -212,6 +271,7 @@ export async function pollOnce() {
   const calls = await vonage.liveCalls();
   engineState.liveCalls = calls;
   engineState.lastPollAt = nowIso();
+  forwardingTick();
   const rs = rules();
   const seen = new Set<string>();
 
@@ -242,37 +302,50 @@ export async function pollOnce() {
 
     if (t) {
       // Desk first: leave it ringing at the desk/app; step in only if nobody there answers in time.
-      if (t.deskUntil && !t.current && !t.done) {
+      if (t.deskUntil && !t.target && !t.done) {
         if (ANSWERED.has(status)) {
           t.done = true;
           addLog("switch", `${t.rule.name}: answered at the desk/app, nothing to switch`, { callId: c.call_id });
         } else if (Date.now() >= t.deskUntil) {
-          addLog("switch", `${t.rule.name}: desk didn't answer in ${t.rule.desk_seconds ?? 15}s, ringing mobiles`, { callId: c.call_id });
+          addLog("switch", `${t.rule.name}: nobody answered at the desk/app, trying the next person`, { callId: c.call_id });
           t.deskUntil = undefined;
           await attempt(t, calls);
         }
         continue;
       }
-      if (!t.answered && ANSWERED.has(status) && t.current && Date.now() - t.redirectedAt > 1500) {
+      if (!t.answered && ANSWERED.has(status) && t.target && Date.now() - t.redirectedAt > 1500) {
         t.answered = true;
         t.done = true;
         db.query("UPDATE calls SET answered_at = ?, result = 'in_progress' WHERE id = ?").run(nowIso(), t.dbId);
         // Check who really answered: the staff mobile's leg, or something else (desk app, voicemail).
         const who = allStaff().find((x) => x.id === t.current);
+        if (!who) {
+          addLog("switch", `Answered at ${t.target.name}`, { callId: c.call_id });
+          continue;
+        }
         const legs = await vonage.legs(c.call_id);
         const staffLeg = legs.find((l) => who?.mobile && last10(String(l.to_number ?? l.destination ?? "")) === last10(who.mobile));
         const live = legs.filter((l) => /on-call|answered|connected|active/i.test(String(l.status ?? ""))).map((l) => `${l.to_number ?? l.extension ?? "?"}:${l.status}`);
         if (staffLeg) addLog("switch", `Answered by ${who?.name} on ${mask(who?.mobile)}`, { callId: c.call_id, legs: live });
         else addLog("warn", `Call shows answered, but not by ${who?.name}'s mobile – answered elsewhere (desk app or voicemail?)`, { callId: c.call_id, legs: legs.map((l) => ({ to: l.to_number, ext: l.extension, status: l.status, device: l.device_id })) });
-      } else if (!t.done && Date.now() - t.redirectedAt > t.rule.ring_seconds * 1000) {
+      } else if (!t.done && Date.now() - t.redirectedAt > ringMs(t)) {
         await attempt(t, calls);
       }
       continue;
     }
 
     if (String(c.direction).toLowerCase() !== "inbound" || !RINGING.has(status)) continue;
-    const rule = ruleFor(c, rs);
-    if (!rule) continue;
+    let rule = ruleFor(c, rs);
+    let listOff = false;
+    if (!rule) {
+      // Card Off: still step in if the number's owner is away with cover, or has a no-answer rule.
+      const off = ruleFor(c, db.query("SELECT * FROM rules WHERE enabled = 0").all() as Rule[]);
+      const o = off && ownerOf(off);
+      if (!off || !o || !(activeForward(o.id) || noAnswerRule(o.id))) continue;
+      rule = off;
+      listOff = true;
+    }
+    const owner = ownerOf(rule);
     if (!withinOfficeHours(rule.office_hours, new Date(), config.timezone)) {
       addLog("switch", `${rule.name}: outside office hours, left to Vonage`, { callId: c.call_id });
       tracked.set(c.call_id, { callId: c.call_id, dbId: 0, rule, customer: null, tried: [], current: null, redirectedAt: Date.now(), answered: false, done: true });
@@ -283,11 +356,24 @@ export async function pollOnce() {
       .query("INSERT OR IGNORE INTO calls(vonage_call_id, direction, company_number, customer_number, rule_id, started_at, result, source) VALUES (?,?,?,?,?,?,?,?)")
       .run(c.call_id, "inbound", rule.match_number, customer, rule.id, nowIso(), "in_progress", "switch");
     const dbId = Number(ins.lastInsertRowid) || (db.query("SELECT id FROM calls WHERE vonage_call_id = ?").get(c.call_id) as { id: number }).id;
-    const nt: Tracked = { callId: c.call_id, dbId, rule, customer, tried: [], current: null, redirectedAt: 0, answered: false, done: false };
+    const nt: Tracked = { callId: c.call_id, dbId, rule, customer, tried: [], current: null, redirectedAt: 0, answered: false, done: false, ownerId: owner?.id ?? null, listOff };
     tracked.set(c.call_id, nt);
+    const cover = owner ? coverFor(owner.id) : null;
+    if (cover) {
+      addLog("switch", `${rule.name}: incoming call from ${mask(customer)}; ${owner!.name} is away, sending to ${cover.name}`, { callId: c.call_id });
+      await attempt(nt, calls, cover);
+      continue;
+    }
+    const na = owner ? noAnswerRule(owner.id) : null;
     const mode = rule.when_mode ?? "desk_first";
+    // The desk is all that rings here (card Off, or "only when away" and they're available): give it the rule's time.
+    if (na && (listOff || (mode === "away" && owner!.status === "available"))) {
+      nt.deskOnly = true;
+      nt.deskUntil = Date.now() + na.seconds * 1000;
+      addLog("switch", `${rule.name}: incoming call from ${mask(customer)}; desk/app rings for ${na.seconds}s, then ${targetFrom(na.target)?.name ?? "the next person"}`, { callId: c.call_id });
+      continue;
+    }
     if (mode === "away") {
-      const owner = ruleMembers(rule.id)[0];
       if (owner && owner.status === "available") {
         nt.done = true;
         addLog("switch", `${rule.name}: call from ${mask(customer)} – ${owner.name} is available, left at the desk/app`, { callId: c.call_id });

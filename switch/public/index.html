@@ -198,6 +198,10 @@
   @keyframes twinkle { 0%,100% { transform:scale(.3) rotate(0); opacity:.2; } 50% { transform:scale(1) rotate(45deg); opacity:1; } }
   .burst { position:absolute; width:8px; height:8px; border-radius:50%; pointer-events:none; animation:burst .7s ease-out forwards; } @keyframes burst { to { transform:translate(var(--dx),var(--dy)) scale(.2); opacity:0; } }
 
+  .fwgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr)); gap:26px 40px; } .fwgrid h3 { font-size:15px; font-weight:500; margin:0 0 8px; }
+  .sent { line-height:1.5; margin-bottom:12px; } .sent select, .sent input { max-width:230px; margin:4px 3px; line-height:1.5; vertical-align:middle; }
+  .fwlist { list-style:none; margin:16px 0 0; padding:0; } .fwlist li { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid #ffffff12; } .fwlist b { font-weight:500; } .fwlist small { display:block; color:var(--muted); font-size:12px; } .fwlist small.err { color:var(--bad); }
+  .people .who small.fwnote { color:var(--warn); }
   .wdstep { display:flex; gap:12px; padding:12px 0; border-top:1px solid #ffffff12; }
   .wdn { width:28px; height:28px; border-radius:50%; background:#ffffff14; display:grid; place-items:center; font-weight:500; flex:none; } .wdstep.done .wdn { background:var(--accent); color:var(--accent-ink); }
   .wdform { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; align-items:center; } .wdform input:not([type=checkbox]) { flex:1; min-width:150px; }
@@ -645,7 +649,8 @@ const VIEWS = {
   },
 
   async rules(v) {
-    const [d, allStaff, ov] = await Promise.all([api("/api/routing"), api("/api/staff"), api("/api/overview").catch(() => ({ phones: [] }))]);
+    const [d, allStaff, ov, fw] = await Promise.all([api("/api/routing"), api("/api/staff"), api("/api/overview").catch(() => ({ phones: [] })), api("/api/forwarding")]);
+    const coverOf = new Map(fw.forwards.filter((f) => f.state === "on").map((f) => [f.staff_id, f])), naOf = new Map(fw.noAnswer.map((n) => [n.staff_id, n]));
     staffCache = allStaff;
     const byId = new Map(allStaff.map((x) => [x.id, x]));
     const online = new Map((ov.phones || []).map((p) => [p.id, p]));
@@ -656,6 +661,7 @@ const VIEWS = {
     v.innerHTML = `
       <div class="card"><div class="row" style="align-items:center;margin:0"><h2 class="grow" style="margin:0">Who answers each number</h2>${admin ? `<button class="btn primary" id="addStaff">+ Add staff</button>` : ""}</div>
         <p class="muted" style="margin:6px 0 0">One card per company number: who answers it, on which phone, and how calls reach them. Adding a person with an extension makes their card by itself (Off). Switch a card <b>On</b> to send that number's customer calls to the people's own phones; <b>Off</b> keeps normal Vonage routing. ${on} of ${d.rules.length} on.</p></div>
+      <div class="card" id="fwcard"><h2>Forwarding</h2><div id="fwbody"></div></div>
       <div class="rgrid">${d.rules.map((r, i) => {
         const num = r.company_number || r.members[0]?.vonage_number || "";
         const others = d.staff.filter((s) => !r.members.some((m) => m.id === s.id));
@@ -676,7 +682,7 @@ const VIEWS = {
               <div class="who"><div class="wline"><span class="odot ${ph?.online ? "on" : ""}" title="${ph?.online ? "App online now" : ph?.last_seen ? "App last seen " + t(ph.last_seen) : "App not connected yet"}"></span><b>${esc(m.name)}</b>${full.role === "lead" ? ` <span class="tag">team lead</span>` : ""}
                 ${admin ? `<span class="mv"><button class="ib" data-up ${j === 0 ? "disabled" : ""} title="Move up">↑</button><button class="ib" data-down ${j === r.members.length - 1 ? "disabled" : ""} title="Move down">↓</button><button class="ib" data-edit title="Edit this person">✎</button><button class="ib x" data-rm title="Take off this number's list">✕</button></span>` : ""}</div>
                 <div class="wline2"><small>SIM ${esc(m.mobile || "not set")} · app <code>${esc(full.username || "")}</code>${ph?.online ? ` · <span style="color:var(--ok)">online</span>` : ""}${ph?.network ? " · " + esc(ph.network) : ""}${ph?.version ? " · v" + esc(ph.version) : ""}</small>
-                <select class="stsel" data-st="${m.id}" title="Status (used by 'Only when … is Busy / On leave / Offline')">${["available", "busy", "on_leave", "offline"].map((o) => `<option value="${o}" ${o === m.status ? "selected" : ""}>${o.replace("_", " ")}</option>`).join("")}</select></div></div></li>`;
+                <select class="stsel" data-st="${m.id}" title="Status (used by 'Only when … is Busy / On leave / Offline')">${["available", "busy", "on_leave", "offline"].map((o) => `<option value="${o}" ${o === m.status ? "selected" : ""}>${o.replace("_", " ")}</option>`).join("")}</select></div>${coverOf.has(m.id) ? `<small class="fwnote">Away, calls go to ${esc(coverOf.get(m.id).then || coverOf.get(m.id).to)}</small>` : ""}${naOf.has(m.id) ? `<small class="fwnote">No answer in ${naOf.get(m.id).seconds}s: call ${esc(naOf.get(m.id).to)}</small>` : ""}</div></li>`;
           }).join("") || `<li class="muted">Nobody yet</li>`}</ol>
           ${admin ? `<div class="addrow"><select data-add><option value="">+ Add an existing person as backup…</option>${others.map((s) => `<option value="${s.id}">${esc(s.name)} (${esc(s.mobile || "no SIM")})</option>`).join("")}</select><button class="btn" data-new>+ New person on ext ${esc(r.match_number)}</button></div>` : ""}
           <div class="rrow"><span>Who rings first</span><select data-strategy ${admin ? "" : "disabled"}>${ORDER.map(([k, t]) => `<option value="${k}" ${r.strategy === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
@@ -691,9 +697,10 @@ const VIEWS = {
             <td>${admin ? `<button class="btn" data-ed="${x.id}">Edit</button>` : ""}</td></tr>`).join("")}</table></div>` : "";
       })()}`;
     v.querySelectorAll("[data-st]").forEach((sel) => (sel.onchange = async () => {
-      try { await api(`/api/staff/${sel.dataset.st}`, { method: "PUT", body: { status: sel.value } }); toast(`Status: ${sel.value.replace("_", " ")}`); } catch (e) { toast(e.message, true); }
+      try { await api(`/api/staff/${sel.dataset.st}`, { method: "PUT", body: { status: sel.value } }); toast(`Status: ${sel.value.replace("_", " ")}`); VIEWS.rules(v); } catch (e) { toast(e.message, true); }
     }));
     v.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => staffForm(byId.get(Number(b.dataset.ed)))));
+    forwardingCard($("#fwbody", v), fw, () => VIEWS.rules(v));
     const addStaff = $("#addStaff", v); if (addStaff) addStaff.onclick = () => staffForm(null);
     if (!admin) return;
     const save = async (id, body, msg) => {
@@ -839,6 +846,51 @@ async function workdriveCard(box) {
   q("wdOn").onchange = (e) => go("/api/workdrive", "PUT", { enabled: e.target.checked }, e.target.checked ? "WorkDrive copying is ON" : "WorkDrive copying is OFF");
   q("wdRun").onclick = (e) => { e.target.disabled = true; e.target.textContent = "Uploading…"; go("/api/workdrive/run", "POST", {}, "Upload run finished"); };
   q("wdRetry").onclick = () => go("/api/workdrive/retry", "POST", {}, "Failed recordings will be tried again");
+}
+
+// ---------- Forwarding: two sentences filled in with dropdowns ----------
+function forwardingCard(box, fw, reload) {
+  const day = (iso) => new Date(iso).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+  const st = (s) => (s && s !== "available" ? `, ${s.replace("_", " ")}` : "");
+  const people = (first) => `<option value="">${first}</option>` + fw.people.map((p) => `<option value="${p.id}">${esc(p.name)} (ext ${esc(p.extension)}${st(p.status)})</option>`).join("");
+  const targets = `<option value="">choose who</option><optgroup label="People (rings their mobile)">${fw.targets.people.map((p) => `<option value="${esc(p.key)}">${esc(p.name)}${p.extension ? ` (ext ${esc(p.extension)}${st(p.status)})` : st(p.status)}</option>`).join("")}</optgroup>
+    <optgroup label="Vonage extensions (rings desk or app)">${fw.targets.extensions.map((x) => `<option value="${esc(x.key)}">${esc(x.extension)} ${esc(x.name || "")}${x.number ? ` (${esc(x.number)})` : ""}</option>`).join("")}</optgroup>`;
+  const line = (html, del, can) => `<li><span>${html}</span>${can ? `<button class="btn" ${del}>${del.includes("leave") ? "Stop" : "Remove"}</button>` : ""}</li>`;
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  box.innerHTML = fw.people.length ? `
+    ${fw.uncovered.map((p) => `<div class="banner warn">${esc(p.name)} is on leave and nobody is covering. <button class="btn" data-cover="${p.id}" style="margin-left:8px">Choose who covers</button></div>`).join("")}
+    <div class="fwgrid"><section><h3>When someone is on leave</h3>
+      <div class="sent">When <select id="fwWho" aria-label="Person on leave">${people("choose a person")}</select> is away, send their calls to <select id="fwTo" aria-label="Who gets the calls">${targets}</select>
+        starting <select id="fwFrom" aria-label="Start"><option value="now">now</option><option value="date">on a date</option></select><input type="date" id="fwFromD" min="${today}" value="${today}" class="hidden" aria-label="Start date">
+        until <select id="fwTil" aria-label="End"><option value="stop">I stop it</option><option value="0">the end of today</option><option value="1">the end of tomorrow</option><option value="date">the end of a date</option></select><input type="date" id="fwTilD" min="${today}" value="${today}" class="hidden" aria-label="End date"></div>
+      <button class="btn primary" id="fwGo">Start forwarding</button>
+      <ul class="fwlist">${fw.forwards.map((f) => line(`<b>${esc(f.name)}</b> → <b>${esc(f.to)}</b>${f.then ? ` → <b>${esc(f.then)}</b>` : ""}<small>${f.state === "planned" ? `Starts ${day(f.starts_at)}, ` : "On now, "}${f.ends_at ? `until the end of ${day(f.ends_at)}` : "until stopped"}</small>${f.warn ? `<small class="err">${esc(f.warn)}</small>` : ""}`, `data-leave="${f.id}"`, f.can)).join("") || `<li class="muted">Nobody is being covered right now.</li>`}</ul></section>
+    <section><h3>When someone doesn't answer</h3>
+      <div class="sent">If <select id="naWho" aria-label="Person">${people("choose a person")}</select> doesn't answer in <select id="naSec" aria-label="Seconds">${[10, 15, 20, 25, 30, 45].map((n) => `<option value="${n}" ${n === 20 ? "selected" : ""}>${n} seconds</option>`).join("")}</select>, call <select id="naTo" aria-label="Who to call next">${targets}</select></div>
+      <button class="btn primary" id="naGo">Save rule</button>
+      <ul class="fwlist">${fw.noAnswer.map((n) => line(`If <b>${esc(n.name)}</b> doesn't answer in ${n.seconds}s, call <b>${esc(n.to)}</b>`, `data-na="${n.staff_id}"`, n.can)).join("") || `<li class="muted">No rules yet.</li>`}</ul></section></div>
+    <p class="muted" style="font-size:12px;margin:14px 0 0">Both work even when the number's card below is Off. Leave ends by itself on the date, or as soon as the person is set to Available.</p>`
+    : `<p class="muted">Nobody here has a company number yet${me.role === "lead" ? " in your team" : ""}. Add staff with an extension first.</p>`;
+  if (!fw.people.length) return;
+  const q = (id) => box.querySelector("#" + id);
+  const send = async (path, method, bodyObj, msg) => { try { await api(path, { method, body: bodyObj }); toast(msg); reload(); } catch (e) { toast(e.message, true); } };
+  q("fwFrom").onchange = (e) => q("fwFromD").classList.toggle("hidden", e.target.value !== "date");
+  q("fwTil").onchange = (e) => q("fwTilD").classList.toggle("hidden", e.target.value !== "date");
+  q("fwGo").onclick = () => {
+    if (!q("fwWho").value || !q("fwTo").value) return toast("Choose who is away and who gets the calls", true);
+    const til = q("fwTil").value, eod = new Date(); eod.setHours(23, 59, 59, 0);
+    if (til === "1") eod.setDate(eod.getDate() + 1);
+    const from = q("fwFrom").value === "date" && q("fwFromD").value !== today ? new Date(q("fwFromD").value + "T00:00:00").toISOString() : null;
+    const ends = til === "stop" ? null : til === "date" ? new Date(q("fwTilD").value + "T23:59:59").toISOString() : eod.toISOString();
+    send("/api/forwarding/leave", "POST", { staff_id: Number(q("fwWho").value), target: q("fwTo").value, starts_at: from, ends_at: ends }, from ? "Leave planned" : "Forwarding started");
+  };
+  q("naGo").onclick = () => {
+    if (!q("naWho").value || !q("naTo").value) return toast("Choose both people", true);
+    send("/api/forwarding/noanswer", "PUT", { staff_id: Number(q("naWho").value), target: q("naTo").value, seconds: Number(q("naSec").value) }, "Rule saved");
+  };
+  box.querySelectorAll("[data-leave]").forEach((b) => (b.onclick = () => send(`/api/forwarding/leave/${b.dataset.leave}`, "DELETE", undefined, "Forwarding stopped")));
+  box.querySelectorAll("[data-na]").forEach((b) => (b.onclick = () => send(`/api/forwarding/noanswer/${b.dataset.na}`, "DELETE", undefined, "Rule removed")));
+  box.querySelectorAll("[data-cover]").forEach((b) => (b.onclick = () => { q("fwWho").value = b.dataset.cover; q("fwTo").focus(); }));
 }
 
 const ro = { state: { q: "", stage: "all" }, flash: null };

@@ -114,7 +114,7 @@ CREATE TABLE IF NOT EXISTS rollout (
 );
 `);
 
-export function addLog(level: string, message: string, detail?: unknown, actor?: string) {
+export function addLog(level: string, message: string, detail?: unknown, actor?: string | null) {
   db.query("INSERT INTO log(level, actor, message, detail) VALUES (?,?,?,?)").run(
     level,
     actor ?? null,

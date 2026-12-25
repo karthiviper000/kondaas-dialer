@@ -6,6 +6,7 @@ import { addLog, db, nowIso, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
 import { ensureRuleForStaff, ruleMembers, setMembers } from "./routing";
 import { notePresence, overview } from "./overview";
+import { forwardingView, removeNoAnswer, setNoAnswer, startForward, stopForward } from "./forwarding";
 import { chooseFolder, connect, disconnect, pushToWorkDrive, retryFailed, saveOptions, wdStatus } from "./workdrive";
 import { didText, last10, mask, sameNumber, toE164 } from "./phone";
 import { missedNotReturned, syncState } from "./sync";
@@ -341,6 +342,16 @@ route("PUT", "/api/routing/:id", ADMIN, async (req, p, u) => {
   addLog("audit", `Incoming calls ext ${r.match_number}: ${said.join(", ") || "no change"}`, null, u!.username);
   return json({ ok: true });
 });
+
+// ---------- forwarding: leave cover and "if X doesn't answer, call Y" (admins; leads for their own team) ----------
+const fwd = (u: Staff, f: () => void) => {
+  try { f(); return json(forwardingView(u)); } catch (e) { return fail(400, String(e instanceof Error ? e.message : e)); }
+};
+route("GET", "/api/forwarding", LEADS, (_r, _p, u) => json(forwardingView(u!)));
+route("POST", "/api/forwarding/leave", LEADS, async (req, _p, u) => { const b = await body(req); return fwd(u!, () => startForward(u!, b as any)); });
+route("DELETE", "/api/forwarding/leave/:id", LEADS, (_r, p, u) => fwd(u!, () => stopForward(u!, Number(p.id))));
+route("PUT", "/api/forwarding/noanswer", LEADS, async (req, _p, u) => { const b = await body(req); return fwd(u!, () => setNoAnswer(u!, b as any)); });
+route("DELETE", "/api/forwarding/noanswer/:id", LEADS, (_r, p, u) => fwd(u!, () => removeNoAnswer(u!, Number(p.id))));
 
 // ---------- rollout: switching numbers over one by one ----------
 const STAGES = ["not_started", "sim_added", "app_ready", "outbound_ok", "inbound_ok", "live", "paused"] as const;
