@@ -137,6 +137,7 @@ export type Staff = {
   status: "available" | "busy" | "on_leave" | "offline";
   leave_until: string | null;
   active: number;
+  own_history?: number; // may open "My calls" on the web
 };
 
 export type Rule = {

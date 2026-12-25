@@ -8,6 +8,7 @@ import { toE164 } from "./phone";
 import { uploadRecording } from "./sharepoint";
 import { vonage } from "./vonage";
 import { logCall } from "./zoho";
+import { fillLines } from "./history";
 import { pushToWorkDrive } from "./workdrive";
 
 export const syncState = { lastRunAt: null as string | null, lastError: null as string | null, lastCount: 0 };
@@ -57,6 +58,8 @@ export async function syncRecordings() {
       "INSERT OR IGNORE INTO calls(vonage_call_id, direction, customer_number, staff_id, started_at, answered_at, ended_at, duration_s, result, source) VALUES (?,?,?,?,?,?,?,?,?,?)",
     ).run(r.vonage_call_id, outbound ? "outbound" : "inbound", customer, staff?.id ?? null, r.started_at, r.started_at, r.started_at, r.duration_s, "answered", "recording");
   }
+
+  fillLines(new Date(Date.now() - 3 * 86_400_000).toISOString());
 
   if (!sharepointEnabled() && !zohoEnabled()) return;
   const pending = db.query("SELECT * FROM recordings WHERE synced_at IS NULL AND sync_attempts < 5 ORDER BY started_at LIMIT 50").all() as any[];

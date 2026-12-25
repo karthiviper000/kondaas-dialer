@@ -77,7 +77,11 @@
   input::placeholder, textarea::placeholder { color:#7d8895; }
   input:hover, select:hover, textarea:hover { border-color:#4a5463; }
   input[type=checkbox] { accent-color:var(--accent); }
-  audio { height:36px; }
+  audio { height:36px; max-width:100%; }
+  .filters { display:flex; flex-wrap:wrap; gap:10px; align-items:end; } .filters label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--muted); } .filters .hidden { display:none; } .filters select { max-width:230px; } .filters .btn { min-height:40px; }
+  .hist { overflow-x:auto; } .nw { white-space:nowrap; } .rec { display:flex; flex-wrap:wrap; gap:6px; align-items:center; } .rec + .rec { margin-top:6px; }
+  .ib2 { font:inherit; font-size:13px; display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:4px 12px 4px 9px; border-radius:17px; border:1px solid var(--line); background:#ffffff08; color:var(--ink); cursor:pointer; white-space:nowrap; } .ib2:hover { border-color:var(--accent); } .ib2:disabled { opacity:.6; cursor:default; }
+  .ib2 svg { width:17px; height:17px; stroke:var(--accent); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   button.btn { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:#ffffff0a; color:var(--ink); cursor:pointer; transition:background .2s,border-color .2s; }
   button.btn:hover:not(:disabled) { background:#ffffff17; border-color:#4a5463; } button.btn:disabled { opacity:.45; cursor:default; }
   button.btn.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-weight:500; }
@@ -210,6 +214,7 @@
   @media (max-width:760px) {
     #app { display:block; padding-bottom:70px; } .rail { position:fixed; inset:auto 0 0; height:68px; flex-direction:row; padding:0 6px; background:#12151d; border:0; border-top:1px solid var(--line); overflow-x:auto; z-index:6; }
     .mark { display:none; } nav { flex-direction:row; margin:0; width:auto; } nav button, .rail #logout { width:74px; flex:none; } nav button::before { display:none; }
+    .hist thead { display:none; } .hist table, .hist tbody { display:block; } .hist tr { display:flex; flex-wrap:wrap; gap:4px 16px; padding:12px 0; border-bottom:1px solid #ffffff12; } .hist td { padding:0; border:0; } .hist td:last-child { width:100%; margin-top:4px; }
     .page { padding:12px 10px 24px; } .today { display:none; } .tools { margin-left:auto; } .me { min-width:0; } .titlebar h1 { font-size:27px; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } .draw .cline { stroke-dashoffset:0; } }
@@ -249,7 +254,7 @@
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let token = sessionStorage.getItem("t"), me = null, tab = ((t0) => (t0 === "staff" ? "rules" : t0))(sessionStorage.getItem("tab")) || "home", timer = null, staffCache = [];
+let token = sessionStorage.getItem("t"), me = null, tab = ((t0) => ({ staff: "rules", recordings: "calls" }[t0] || t0))(sessionStorage.getItem("tab")) || "home", timer = null, staffCache = [];
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
@@ -274,7 +279,7 @@ $("#lp").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#lb").cl
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); signOut(); };
 function signOut() { token = null; sessionStorage.removeItem("t"); $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
 
-const TABS = [["home", "Home"], ["rollout", "Rollout"], ["live", "Live"], ["rules", "Team & numbers"], ["calls", "Calls"], ["missed", "Missed"], ["recordings", "Recordings"], ["log", "Switch log"], ["setup", "Setup"]];
+const TABS = [["home", "Home"], ["rollout", "Rollout"], ["live", "Live"], ["rules", "Team & numbers"], ["calls", "Calls"], ["missed", "Missed"], ["log", "Switch log"], ["setup", "Setup"]];
 const ICONS = {
   home: '<path d="M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/>',
   rollout: '<path d="m12 4 8.5 4.5L12 13 3.5 8.500z"/><path d="m3.500 13 8.500 4.500 8.500-4.500"/>',
@@ -282,11 +287,13 @@ const ICONS = {
   rules: '<circle cx="9" cy="9" r="3.200"/><path d="M3 19c.6-3.400 3-5 6-5s5.400 1.600 6 5M15.500 6.200a3 3 0 0 1 0 5.600M17.500 14.400c2 .7 3.200 2.200 3.500 4.600"/>',
   calls: '<path d="M6.500 4h3l1.500 4-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2 4 1.500v3A1.800 1.800 0 0 1 18 19.500 14.500 14.500 0 0 1 4.500 6 1.800 1.800 0 0 1 6.500 4z"/>',
   missed: '<path d="m4 7 7 7 8-8M19 6h-5M19 6v5"/><path d="M5 19c4-2.500 10-2.500 14 0"/>',
-  recordings: '<rect x="9" y="3.500" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>',
+  mic: '<rect x="9" y="3.500" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>',
   log: '<rect x="4.500" y="4" width="15" height="16" rx="3"/><path d="M8.500 9h7M8.500 12.500h7M8.500 16h4"/>',
   setup: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   phone: '<rect x="7" y="3" width="10" height="18" rx="2.500"/><path d="M11 18h2"/>',
   shield: '<path d="M12 3.500 19 6v5.500c0 4.500-3 7.500-7 9-4-1.500-7-4.500-7-9V6z"/><path d="m9 12 2.200 2.200L15.500 10"/>',
+  play: '<path d="M8 5.500v13l10.500-6.500z"/>',
+  down: '<path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 19.500h14"/>',
   out: '<path d="M14 4.500H7A2.500 2.500 0 0 0 4.500 7v10A2.500 2.500 0 0 0 7 19.500h7M10 12h10M17 9l3 3-3 3"/>',
 };
 const ico = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ICONS.log}</svg>`;
@@ -301,7 +308,7 @@ function clock() {
 }
 setInterval(clock, 10000);
 async function badgeMissed() {
-  if (!token) return;
+  if (!token || me?.role === "staff") return;
   try { const r = await api("/api/missed"); const n = (Array.isArray(r) ? r : r.rows || []).length; $("#bmissed").textContent = n ? (n > 99 ? "99+" : n) : ""; } catch { /* next time */ }
 }
 setInterval(badgeMissed, 60000);
@@ -311,8 +318,11 @@ async function start() {
   $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
   $("#who").innerHTML = `<b>${esc(me.name)}</b><small>${esc(me.role)}</small>`;
   $("#ava").textContent = me.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-  clock(); badgeMissed();
-  $("#nav").innerHTML = TABS.filter(([k]) => me.role === "admin" || !["log", "setup", "rollout"].includes(k)).map(([k, l]) => `<button data-t="${k}">${ico(k)}<span>${l}</span></button>`).join("");
+  const own = me.role === "staff"; // staff only get their own calls
+  if (own) tab = "calls";
+  $("#tmissed").classList.toggle("hidden", own);
+  clock(); if (!own) badgeMissed();
+  $("#nav").innerHTML = TABS.filter(([k]) => own ? k === "calls" : me.role === "admin" || !["log", "setup", "rollout"].includes(k)).map(([k, l]) => [k, own ? "My calls" : l]).map(([k, l]) => `<button data-t="${k}">${ico(k)}<span>${l}</span></button>`).join("");
   $("#nav").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) goTab(b.dataset.t); };
   if (me.role !== "admin" && tab === "rollout") tab = "live";
   render();
@@ -322,7 +332,7 @@ async function render() {
   clearInterval(timer);
   document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.t === tab));
   const v = $("#view");
-  $("#ptitle").textContent = tab === "home" ? "Dashboard" : (TABS.find(([k]) => k === tab) || [, ""])[1];
+  $("#ptitle").textContent = me.role === "staff" ? "My calls" : tab === "home" ? "Dashboard" : (TABS.find(([k]) => k === tab) || [, ""])[1];
   $("#pstrip").innerHTML = ""; $("#catbtn").classList.toggle("hidden", tab !== "home");
   v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter"); setTimeout(() => v.classList.remove("enter"), 400);
   try { await VIEWS[tab](v); } catch (e) { v.innerHTML = `<div class="banner warn">${esc(e.message)}</div>`; }
@@ -679,7 +689,7 @@ const VIEWS = {
           <ol class="people">${r.members.map((m, j) => {
             const full = byId.get(m.id) || m, ph = online.get(m.id);
             return `<li data-sid="${m.id}"><span class="num">${j + 1}</span>
-              <div class="who"><div class="wline"><span class="odot ${ph?.online ? "on" : ""}" title="${ph?.online ? "App online now" : ph?.last_seen ? "App last seen " + t(ph.last_seen) : "App not connected yet"}"></span><b>${esc(m.name)}</b>${full.role === "lead" ? ` <span class="tag">team lead</span>` : ""}
+              <div class="who"><div class="wline"><span class="odot ${ph?.online ? "on" : ""}" title="${ph?.online ? "App online now" : ph?.last_seen ? "App last seen " + t(ph.last_seen) : "App not connected yet"}"></span><b>${esc(m.name)}</b>${full.role === "lead" ? ` <span class="tag">team lead</span>` : full.own_history ? ` <span class="tag">my calls on</span>` : ""}
                 ${admin ? `<span class="mv"><button class="ib" data-up ${j === 0 ? "disabled" : ""} title="Move up">↑</button><button class="ib" data-down ${j === r.members.length - 1 ? "disabled" : ""} title="Move down">↓</button><button class="ib" data-edit title="Edit this person">✎</button><button class="ib x" data-rm title="Take off this number's list">✕</button></span>` : ""}</div>
                 <div class="wline2"><small>SIM ${esc(m.mobile || "not set")} · app <code>${esc(full.username || "")}</code>${ph?.online ? ` · <span style="color:var(--ok)">online</span>` : ""}${ph?.network ? " · " + esc(ph.network) : ""}${ph?.version ? " · v" + esc(ph.version) : ""}</small>
                 <select class="stsel" data-st="${m.id}" title="Status (used by 'Only when … is Busy / On leave / Offline')">${["available", "busy", "on_leave", "offline"].map((o) => `<option value="${o}" ${o === m.status ? "selected" : ""}>${o.replace("_", " ")}</option>`).join("")}</select></div>${coverOf.has(m.id) ? `<small class="fwnote">Away, calls go to ${esc(coverOf.get(m.id).then || coverOf.get(m.id).to)}</small>` : ""}${naOf.has(m.id) ? `<small class="fwnote">No answer in ${naOf.get(m.id).seconds}s: call ${esc(naOf.get(m.id).to)}</small>` : ""}</div></li>`;
@@ -737,26 +747,95 @@ const VIEWS = {
   },
 
   async calls(v) {
-    const calls = await api("/api/calls?days=7");
-    v.innerHTML = `<div class="card"><h2>Calls, last 7 days (${calls.length})</h2>
-      <table><tr><th>When</th><th>Direction</th><th>Customer</th><th>Staff</th><th>Result</th><th>Duration</th><th>How</th><th>Recording</th></tr>
-      ${calls.map((c) => `<tr><td>${t(c.started_at)}</td><td>${esc(c.direction)}</td><td>${esc(c.customer_name || "")} ${esc(c.customer_number)}</td><td>${esc(c.staff_name)}</td><td>${statusPill(c.result)}</td><td>${dur(c.duration_s)}</td><td class="muted">${esc(c.source)}</td><td>${c.recording_id ? `<audio controls preload="none" src="/api/recordings/${c.recording_id}/audio?token=${token}"></audio>` : ""}</td></tr>`).join("")}</table></div>`;
+    const own = me.role === "staff";
+    const saved = (() => { try { return JSON.parse(sessionStorage.getItem("cf")) || {}; } catch { return {}; } })();
+    const f = { period: "7", show: "", line: "", q: "", from: "", to: "", ...saved };
+    v.innerHTML = `<div class="card"><div class="filters">
+        <label>When<select data-f="period"><option value="1">Today</option><option value="y">Yesterday</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">Everything</option><option value="pick">Choose dates</option></select></label>
+        <label data-dates>From<input type="date" data-f="from"></label><label data-dates>To<input type="date" data-f="to"></label>
+        <label>Show<select data-f="show"><option value="">All calls</option><option value="in">Incoming</option><option value="out">Outgoing</option><option value="missed">Missed</option><option value="rec">With a recording</option></select></label>
+        ${own ? "" : `<label>Person<select data-f="line"><option value="">Everyone</option></select></label>`}
+        <label class="grow">Search<input type="search" data-f="q" placeholder="Number or name"></label>
+        <button class="btn" id="csv">Download list</button></div>
+      <p class="muted" id="hcount" style="margin:4px 0 10px" aria-live="polite"></p>
+      <div class="hist"><table><thead><tr><th>When</th><th>Call</th><th>Customer</th>${own ? "" : "<th>Staff</th>"}<th>Length</th><th>Recording</th></tr></thead><tbody id="hrows"></tbody></table></div>
+      <div style="text-align:center;margin-top:14px"><button class="btn hidden" id="more">Show more</button></div></div>`;
+    const day = (d) => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + d); return x.toISOString(); };
+    const query = () => {
+      const p = new URLSearchParams();
+      if (f.period === "pick") {
+        if (f.from) p.set("from", new Date(f.from + "T00:00").toISOString());
+        if (f.to) { const e = new Date(f.to + "T00:00"); e.setDate(e.getDate() + 1); p.set("to", e.toISOString()); }
+      } else if (f.period === "y") { p.set("from", day(-1)); p.set("to", day(0)); }
+      else if (f.period !== "all") p.set("from", day(1 - Number(f.period)));
+      for (const k of ["show", "line", "q"]) if (f[k]) p.set(k, f[k]);
+      return p;
+    };
+    const KIND = { in: "Incoming", out: "Outgoing", internal: "Internal" };
+    const RES = { missed: ["Missed", "bad"], not_connected: ["Not connected", ""], in_progress: ["On now", "warn"] };
+    const num = (n) => { const d = String(n).replace(/\D/g, ""); return d.length === 12 && d.startsWith("91") ? `${d.slice(2, 7)} ${d.slice(7)}` : n; };
+    const row = (c) => `<tr><td class="nw">${t(c.started_at)}</td><td class="nw">${KIND[c.kind]}${RES[c.result] ? " " + pill(...RES[c.result]) : ""}</td>
+      <td>${c.customer_name ? `${esc(c.customer_name)}<br><small class="muted">${esc(num(c.other))}</small>` : `<span class="nw">${esc(num(c.other)) || "Hidden number"}</span>`}</td>
+      ${own ? "" : `<td>${esc(c.who || "")}${c.line ? `<br><small class="muted">Ext ${esc(c.line)}</small>` : ""}</td>`}<td>${dur(c.duration_s)}</td>
+      <td>${c.recordings.map((r, i) => `<div class="rec"><button class="ib2" data-play="${esc(r.id)}">${ico("play")}Play${c.recordings.length > 1 ? " " + (i + 1) : ""}</button><button class="ib2" data-dl="${esc(r.id)}">${ico("down")}Download</button>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">SharePoint</a>` : ""}</div>`).join("") || `<span class="muted">None</span>`}</td></tr>`;
+    let got = 0, seq = 0;
+    const load = async (more) => {
+      const my = ++seq; if (!more) got = 0;
+      try { sessionStorage.setItem("cf", JSON.stringify(f)); } catch { /* storage blocked */ }
+      v.querySelectorAll("[data-dates]").forEach((x) => x.classList.toggle("hidden", f.period !== "pick"));
+      const p = query(); p.set("offset", got);
+      try {
+        const r = await api("/api/history?" + p);
+        if (my !== seq || !v.isConnected || !$("#hrows", v)) return; // a newer choice was made meanwhile
+        if (r.lines && !own) { const sel = $('[data-f="line"]', v); sel.innerHTML = `<option value="">Everyone</option>` + r.lines.map((l) => `<option value="${esc(l.ext)}">${esc(l.name || "Extension")} · ${esc(l.ext)}</option>`).join(""); sel.value = f.line; }
+        const html = r.rows.map(row).join("");
+        if (more) $("#hrows", v).insertAdjacentHTML("beforeend", html); else { stop(); $("#hrows", v).innerHTML = html; }
+        got += r.rows.length;
+        $("#hcount", v).textContent = r.total ? `${r.total.toLocaleString("en-IN")} call${r.total === 1 ? "" : "s"}${got < r.total ? `, showing the latest ${got.toLocaleString("en-IN")}` : ""}` : "No calls match. Try a longer period or clear the search.";
+        $("#more", v).classList.toggle("hidden", got >= r.total);
+        $("#csv", v).disabled = !r.total;
+      } catch (e) { if (my === seq) toast(e.message, true); }
+    };
+    const getFile = async (path) => {
+      const res = await fetch(path, { headers: { Authorization: "Bearer " + token } });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Couldn't get the file");
+      return { blob: await res.blob(), name: decodeURIComponent(res.headers.get("x-file-name") || "") };
+    };
+    const saveAs = (blob, name) => { const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); };
+    let playing = null;
+    const stop = () => { if (!playing) return; playing.au.pause(); URL.revokeObjectURL(playing.au.src); playing.au.replaceWith(playing.btn); playing = null; };
+    $("#hrows", v).onclick = async (e) => {
+      const b = e.target.closest("[data-play],[data-dl]"); if (!b) return;
+      const play = "play" in b.dataset, id = play ? b.dataset.play : b.dataset.dl, label = b.innerHTML;
+      b.disabled = true; b.textContent = "Loading…";
+      try {
+        const g = await getFile(`/api/history/audio/${encodeURIComponent(id)}${play ? "" : "?download=1"}`);
+        b.disabled = false; b.innerHTML = label;
+        if (!play) return saveAs(g.blob, g.name || "recording.mp3");
+        if (!b.isConnected) return;
+        stop();
+        const au = Object.assign(document.createElement("audio"), { controls: true, src: URL.createObjectURL(g.blob) });
+        b.replaceWith(au); playing = { au, btn: b }; au.play().catch(() => {});
+      } catch (err) { b.disabled = false; b.innerHTML = label; toast(err.message, true); }
+    };
+    v.querySelectorAll("[data-f]").forEach((el) => {
+      const k = el.dataset.f; el.value = f[k]; let wait;
+      if (k === "q") el.oninput = () => { clearTimeout(wait); wait = setTimeout(() => { f.q = el.value.trim(); load(); }, 350); };
+      else el.onchange = () => { f[k] = el.value; load(); };
+    });
+    $("#more", v).onclick = () => load(true);
+    $("#csv", v).onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try { saveAs((await getFile("/api/history/export?" + query())).blob, `calls-${new Date().toLocaleDateString("en-CA")}.csv`); } catch (err) { toast(err.message, true); }
+      b.disabled = false;
+    };
+    await load();
   },
 
   async missed(v) {
     const rows = await api("/api/missed");
     v.innerHTML = `<div class="card"><h2>Missed calls not yet returned</h2>
       ${rows.length ? `<table><tr><th>When</th><th>Customer</th><th>Last tried</th></tr>${rows.map((c) => `<tr><td>${t(c.started_at)}</td><td>${esc(c.customer_number)}</td><td>${esc(c.staff_name)}</td></tr>`).join("")}</table>` : `<p class="muted">None. Every missed call has been called back.</p>`}</div>`;
-  },
-
-  async recordings(v) {
-    const draw = async (q = "") => {
-      const rows = await api("/api/recordings" + (q ? "?q=" + encodeURIComponent(q) : ""));
-      $("#rt", v).innerHTML = `<tr><th>When</th><th>Direction</th><th>From</th><th>To</th><th>Staff</th><th>Length</th><th>Play</th><th>SharePoint</th></tr>${rows.map((r) => `<tr><td>${t(r.started_at)}</td><td>${esc(r.direction)}</td><td>${esc(r.caller)}</td><td>${esc(r.dialled)}</td><td>${esc(r.staff_name)}</td><td>${dur(r.duration_s)}</td><td><audio controls preload="none" src="/api/recordings/${r.id}/audio?token=${token}"></audio></td><td>${r.sharepoint_url ? `<a href="${esc(r.sharepoint_url)}" target="_blank">open</a>` : r.last_error ? pill("error", "bad") : ""}</td></tr>`).join("")}`;
-    };
-    v.innerHTML = `<div class="card"><div class="row"><h2 class="grow" style="margin:0">Recordings</h2><input id="q" placeholder="Search number"><button class="btn" id="go">Search</button></div><table id="rt"></table><p class="muted">Every play is written to the audit log.</p></div>`;
-    $("#go", v).onclick = () => draw($("#q", v).value);
-    await draw();
   },
 
   async log(v) {
@@ -1047,7 +1126,8 @@ async function staffForm(s, preset = {}) {
     { name: "name", label: "Name", value: s?.name },
     ...(s ? [] : [{ name: "username", label: "Username (for the app)" }]),
     { name: "password", label: s ? "New password (leave empty to keep)" : "Password", type: "password" },
-    { name: "role", label: "Role", type: "select", value: s?.role || "staff", options: [["staff", "Staff (app only)"], ["lead", "Team lead"], ["admin", "Admin"]] },
+    { name: "role", label: "Role", type: "select", value: s?.role || "staff", options: [["staff", "Staff"], ["lead", "Team lead"], ["admin", "Admin"]] },
+    { name: "own_history", label: "My calls web page (for staff)", type: "select", value: s?.own_history ?? 0, options: [[0, "Off: phone app only"], [1, "On: own calls, play and download"]], help: "They open this same address in a browser and sign in with their app username and password. They only see their own calls." },
     { name: "team", label: "Team", value: s?.team },
     { name: "vonage_number", label: "Vonage number (what customers see)", value: s?.vonage_number, placeholder: "filled in from the extension" },
     { name: "mobile", label: "Personal SIM (calls are sent here)", value: s?.mobile, placeholder: "92458 05131" },
