@@ -81,7 +81,7 @@
   .secret { font-family:ui-monospace,Consolas,monospace; font-size:18px; background:#f2f4f7; padding:4px 10px; border-radius:6px; letter-spacing:1px; }
 
   /* ---------- Incoming calls cards ---------- */
-  .rgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:14px; }
+  .rgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(400px,1fr)); gap:14px; }
   .rcard { animation:rise .35s both; border-left:4px solid #d0d5dd; transition:border-color .3s, box-shadow .3s; margin:0; }
   .rcard.is-on { border-left-color:var(--ok); box-shadow:0 0 0 1px #abefc6, 0 4px 14px rgba(18,183,106,.12); }
   .rhead { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
@@ -153,6 +153,16 @@
   .burst { position:absolute; width:8px; height:8px; border-radius:50%; pointer-events:none; animation:burst .7s ease-out forwards; }
   @keyframes burst { to { transform:translate(var(--dx),var(--dy)) scale(.2); opacity:0; } }
   .catbtn { position:fixed; right:18px; top:70px; z-index:6; border-radius:99px; padding:6px 12px; border:1px solid var(--line); background:#fff; cursor:pointer; font:inherit; box-shadow:0 4px 12px rgba(0,0,0,.08); }
+
+  .odot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#d0d5dd; margin-right:6px; vertical-align:1px; }
+  .odot.on { background:#12b76a; animation:ping 1.6s infinite; }
+  .stsel { font-size:12px; padding:2px 4px; max-width:96px; }
+  .addrow { display:flex; gap:6px; flex-wrap:wrap; } .addrow select { flex:1; min-width:180px; }
+  .people .who code { font-size:11px; }
+  .people li { align-items:flex-start; }
+  .people .who { min-width:0; gap:4px; }
+  .wline { display:flex; align-items:center; gap:6px; } .wline .mv { margin-left:auto; display:flex; gap:4px; }
+  .wline2 { display:flex; align-items:center; gap:8px; justify-content:space-between; flex-wrap:wrap; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -183,7 +193,7 @@
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let token = sessionStorage.getItem("t"), me = null, tab = sessionStorage.getItem("tab") || "home", timer = null, staffCache = [];
+let token = sessionStorage.getItem("t"), me = null, tab = ((t0) => (t0 === "staff" ? "rules" : t0))(sessionStorage.getItem("tab")) || "home", timer = null, staffCache = [];
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
@@ -208,7 +218,7 @@ $("#lp").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#lb").cl
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); signOut(); };
 function signOut() { token = null; sessionStorage.removeItem("t"); $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
 
-const TABS = [["home", "Home"], ["rollout", "Rollout"], ["live", "Live"], ["staff", "Staff"], ["rules", "Incoming calls"], ["calls", "Calls"], ["missed", "Missed"], ["recordings", "Recordings"], ["log", "Switch log"], ["setup", "Setup"]];
+const TABS = [["home", "Home"], ["rollout", "Rollout"], ["live", "Live"], ["rules", "Team & numbers"], ["calls", "Calls"], ["missed", "Missed"], ["recordings", "Recordings"], ["log", "Switch log"], ["setup", "Setup"]];
 async function start() {
   try { me = (await api("/api/me")).user; } catch { return; }
   $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
@@ -501,14 +511,17 @@ const VIEWS = {
   },
 
   async rules(v) {
-    const d = await api("/api/routing");
+    const [d, allStaff, ov] = await Promise.all([api("/api/routing"), api("/api/staff"), api("/api/overview").catch(() => ({ phones: [] }))]);
+    staffCache = allStaff;
+    const byId = new Map(allStaff.map((x) => [x.id, x]));
+    const online = new Map((ov.phones || []).map((p) => [p.id, p]));
     const admin = me.role === "admin";
     const ORDER = [["ordered", "In the order below"], ["in_turn", "Take turns"], ["least_busy", "Least busy today first"], ["sticky_then_in_turn", "Last person who spoke to the customer first"]];
     const RING = [10, 15, 20, 25, 30, 45, 60];
     const on = d.rules.filter((r) => r.enabled).length;
     v.innerHTML = `
-      <div class="card"><h2 style="margin:0">Incoming calls</h2>
-        <p class="muted" style="margin:6px 0 0">Each extension is set up by itself when you add a staff member or team lead with that extension. Switch a card <b>On</b> and, when the desk can't take a customer call, it rings the people listed on their own phones. Cards that are <b>Off</b> keep the normal Vonage routing. ${on} of ${d.rules.length} on.</p></div>
+      <div class="card"><div class="row" style="align-items:center;margin:0"><h2 class="grow" style="margin:0">Team &amp; numbers</h2>${admin ? `<button class="btn primary" id="addStaff">+ Add staff</button>` : ""}</div>
+        <p class="muted" style="margin:6px 0 0">One card per company number: who answers it, on which phone, and how calls reach them. Adding a person with an extension makes their card by itself (Off). Switch a card <b>On</b> to send that number's customer calls to the people's own phones; <b>Off</b> keeps normal Vonage routing. ${on} of ${d.rules.length} on.</p></div>
       <div class="rgrid">${d.rules.map((r, i) => {
         const num = r.company_number || r.members[0]?.vonage_number || "";
         const others = d.staff.filter((s) => !r.members.some((m) => m.id === s.id));
@@ -523,14 +536,31 @@ const VIEWS = {
             <option value="always" ${r.when_mode === "always" ? "selected" : ""}>Always, straight away</option></select></div>
           ${(r.when_mode || "desk_first") === "desk_first" ? `<div class="rrow"><span>Desk rings for</span><select data-desk ${admin ? "" : "disabled"}>${[5, 10, 15, 20, 25, 30].map((n) => `<option value="${n}" ${(r.desk_seconds || 15) === n ? "selected" : ""}>${n} seconds, then mobiles</option>`).join("")}</select></div>` : ""}
           <div class="rlabel">Then rings, in this order</div>
-          <ol class="people">${r.members.map((m, j) => `<li data-sid="${m.id}"><span class="num">${j + 1}</span><span class="who">${esc(m.name)}<small>${esc(m.mobile || "no SIM")} · ${esc(m.status)}</small></span>
-            ${admin ? `<span class="mv"><button class="ib" data-up ${j === 0 ? "disabled" : ""} title="Move up">↑</button><button class="ib" data-down ${j === r.members.length - 1 ? "disabled" : ""} title="Move down">↓</button><button class="ib x" data-rm title="Remove">✕</button></span>` : ""}</li>`).join("") || `<li class="muted">Nobody yet</li>`}</ol>
-          ${admin ? `<select data-add><option value="">+ Add a person…</option>${others.map((s) => `<option value="${s.id}">${esc(s.name)} (${esc(s.mobile || "no SIM")})</option>`).join("")}</select>` : ""}
+          <ol class="people">${r.members.map((m, j) => {
+            const full = byId.get(m.id) || m, ph = online.get(m.id);
+            return `<li data-sid="${m.id}"><span class="num">${j + 1}</span>
+              <div class="who"><div class="wline"><span class="odot ${ph?.online ? "on" : ""}" title="${ph?.online ? "App online now" : ph?.last_seen ? "App last seen " + t(ph.last_seen) : "App not connected yet"}"></span><b>${esc(m.name)}</b>${full.role === "lead" ? ` <span class="tag">team lead</span>` : ""}
+                ${admin ? `<span class="mv"><button class="ib" data-up ${j === 0 ? "disabled" : ""} title="Move up">↑</button><button class="ib" data-down ${j === r.members.length - 1 ? "disabled" : ""} title="Move down">↓</button><button class="ib" data-edit title="Edit this person">✎</button><button class="ib x" data-rm title="Take off this number's list">✕</button></span>` : ""}</div>
+                <div class="wline2"><small>SIM ${esc(m.mobile || "not set")} · app <code>${esc(full.username || "")}</code>${ph?.online ? ` · <span style="color:var(--ok)">online</span>` : ""}${ph?.network ? " · " + esc(ph.network) : ""}${ph?.version ? " · v" + esc(ph.version) : ""}</small>
+                <select class="stsel" data-st="${m.id}" title="Status (used by 'Only when … is Busy / On leave / Offline')">${["available", "busy", "on_leave", "offline"].map((o) => `<option value="${o}" ${o === m.status ? "selected" : ""}>${o.replace("_", " ")}</option>`).join("")}</select></div></div></li>`;
+          }).join("") || `<li class="muted">Nobody yet</li>`}</ol>
+          ${admin ? `<div class="addrow"><select data-add><option value="">+ Add an existing person as backup…</option>${others.map((s) => `<option value="${s.id}">${esc(s.name)} (${esc(s.mobile || "no SIM")})</option>`).join("")}</select><button class="btn" data-new>+ New person on ext ${esc(r.match_number)}</button></div>` : ""}
           <div class="rrow"><span>Who rings first</span><select data-strategy ${admin ? "" : "disabled"}>${ORDER.map(([k, t]) => `<option value="${k}" ${r.strategy === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
           <div class="rrow"><span>Ring each person for</span><select data-ring ${admin ? "" : "disabled"}>${RING.map((n) => `<option value="${n}" ${r.ring_seconds === n ? "selected" : ""}>${n} seconds</option>`).join("")}</select></div>
           <div class="rrow"><span>If nobody answers</span><select data-fb ${admin ? "" : "disabled"}><option value="extension" ${r.fallback_type === "extension" ? "selected" : ""}>Ring the extension (desk/app)</option><option value="none" ${r.fallback_type === "none" ? "selected" : ""}>Leave it (voicemail)</option></select></div>
         </div>`;
-      }).join("") || `<div class="card muted">No extensions yet. Add a staff member with an extension (Staff or Rollout page) and a card appears here.</div>`}</div>`;
+      }).join("") || `<div class="card muted">No numbers yet. Press <b>+ Add staff</b>, pick their Vonage extension, and a card appears here.</div>`}</div>
+      ${(() => {
+        const loose = allStaff.filter((x) => !x.extension || x.role === "admin" || !d.rules.some((r) => r.members.some((m) => m.id === x.id)));
+        return loose.length ? `<div class="card" style="margin-top:14px"><h2>People without a number</h2><table><tr><th>Name</th><th>Role</th><th>App username</th><th>Extension</th><th>SIM</th><th></th></tr>
+          ${loose.map((x) => `<tr class="${x.active ? "" : "muted"}"><td>${esc(x.name)}${x.active ? "" : " (left)"}</td><td>${esc(x.role)}</td><td><code>${esc(x.username)}</code></td><td>${esc(x.extension || "—")}</td><td>${esc(x.mobile || "—")}</td>
+            <td>${admin ? `<button class="btn" data-ed="${x.id}">Edit</button>` : ""}</td></tr>`).join("")}</table></div>` : "";
+      })()}`;
+    v.querySelectorAll("[data-st]").forEach((sel) => (sel.onchange = async () => {
+      try { await api(`/api/staff/${sel.dataset.st}`, { method: "PUT", body: { status: sel.value } }); toast(`Status: ${sel.value.replace("_", " ")}`); } catch (e) { toast(e.message, true); }
+    }));
+    v.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => staffForm(byId.get(Number(b.dataset.ed)))));
+    const addStaff = $("#addStaff", v); if (addStaff) addStaff.onclick = () => staffForm(null);
     if (!admin) return;
     const save = async (id, body, msg) => {
       try { await api(`/api/routing/${id}`, { method: "PUT", body }); toast(msg); VIEWS.rules(v); }
@@ -550,6 +580,8 @@ const VIEWS = {
       $("[data-strategy]", card).onchange = (e) => save(id, { strategy: e.target.value }, `${ext}: order changed`);
       $("[data-ring]", card).onchange = (e) => save(id, { ring_seconds: Number(e.target.value) }, `${ext}: rings ${e.target.value}s each`);
       $("[data-fb]", card).onchange = (e) => save(id, { fallback: e.target.value }, `${ext}: saved`);
+      const nw = $("[data-new]", card); if (nw) nw.onclick = () => staffForm(null, { extension: r.match_number });
+      card.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => staffForm(byId.get(Number(b.closest("li").dataset.sid)))));
       const add = $("[data-add]", card);
       if (add) add.onchange = (e) => e.target.value && save(id, { members: [...ids, Number(e.target.value)] }, `${ext}: person added`);
       card.querySelectorAll("li[data-sid]").forEach((li) => {
@@ -756,7 +788,7 @@ function openForm(title, fields, onSave) {
   };
 }
 
-async function staffForm(s) {
+async function staffForm(s, preset = {}) {
   // Extensions come from Vonage: pick one and its company number fills in by itself.
   let ext = [];
   try { ext = await api("/api/extension-choices"); } catch (e) { toast(e.message, true); }
@@ -784,12 +816,15 @@ async function staffForm(s) {
   reload.onclick = async () => { reload.disabled = true; reload.textContent = "Loading…"; try { await api("/api/extension-choices?refresh=1"); $("#dlg").close(); staffForm(s); } catch (e) { toast(e.message, true); reload.disabled = false; reload.textContent = "↻ Reload from Vonage"; } };
   sel.onchange = () => {
     const x = ext.find((e) => e.extension === sel.value);
+    if (x && !s && preset.extension && sel.value === preset.extension && x.used_by.length) { /* adding a backup to this number */ }
     if (!x) return;
     if (x.number) { num.value = x.number; num.animate([{ background: "#fef0c7" }, { background: "#fff" }], { duration: 900 }); }
-    if (nm && !nm.value && x.name) nm.value = x.name.replace(/\s+(TN|KL)?\s*TELESALES.*$/i, "").trim() || x.name;
-    if (un && !un.value) un.value = `ext${x.extension}`;
-    if (x.used_by.length && x.extension !== s?.extension) toast(`Ext ${x.extension} is already used by ${x.used_by.join(", ")}; this person joins its incoming-calls list as a backup`);
+    const backup = x.used_by.length && x.extension !== s?.extension;
+    if (nm && !nm.value && x.name && !backup) nm.value = x.name.replace(/\s+(TN|KL)?\s*TELESALES.*$/i, "").trim() || x.name;
+    if (un && !un.value && !backup) un.value = `ext${x.extension}`;
+    if (x.used_by.length && x.extension !== s?.extension) toast(`Ext ${x.extension} is already used by ${x.used_by.join(", ")}; this person joins its list as a backup`);
   };
+  if (!s && preset.extension) { sel.value = preset.extension; sel.onchange(); }
 }
 
 function ruleForm(r) {
