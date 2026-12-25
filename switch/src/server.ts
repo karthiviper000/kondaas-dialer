@@ -114,6 +114,11 @@ const wdTry = async (f: () => Promise<unknown> | unknown) => {
   try { await f(); return json(wdStatus()); } catch (e) { return fail(400, String(e instanceof Error ? e.message : e)); }
 };
 route("GET", "/api/workdrive", ADMIN, () => json(wdStatus()));
+route("GET", "/api/vonage/reports-test", ADMIN, async (_r, _p, u) => {
+  const r = await vonage.reportsTest();
+  addLog("info", `Reports API test: ${r.map((x) => `${x.variant} → ${x.status}`).join("; ")}`, null, u!.username);
+  return json(r);
+});
 route("POST", "/api/workdrive/connect", ADMIN, async (req, _p, u) => {
   const b = await body(req);
   if (!b.clientId || !b.clientSecret || !b.code) return fail(400, "Client ID, client secret and the code are all needed");

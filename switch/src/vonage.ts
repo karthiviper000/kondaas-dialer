@@ -89,6 +89,39 @@ export const vonage = {
     }
   },
 
+  /**
+   * Tries the Reports API call-log request a few ways and reports what Vonage answers to each, so we
+   * can see whether (and how) this account is allowed to read call logs.
+   */
+  async reportsTest(): Promise<{ variant: string; status: number | string; count?: number; sample?: string }[]> {
+    const until = new Date();
+    const since = new Date(until.getTime() - 6 * 3600_000);
+    const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
+    const enc = (q: Record<string, string>) => Object.entries(q).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
+    const base = `/t/vbc.prod/reports/v1/accounts`;
+    const variants: [string, string][] = [
+      ["account id, ISO times", `${base}/${acct()}/call-logs?${enc({ "start:gte": iso(since), "start:lte": iso(until), page: "1", page_size: "20" })}`],
+      ["account id, dates", `${base}/${acct()}/call-logs?${enc({ "start:gte": iso(since).slice(0, 10), "start:lte": iso(until).slice(0, 10), page: "1", page_size: "20" })}`],
+      ["account id, no filter", `${base}/${acct()}/call-logs?page=1&page_size=20`],
+      ["self, ISO times", `${base}/self/call-logs?${enc({ "start:gte": iso(since), "start:lte": iso(until), page: "1", page_size: "20" })}`],
+    ];
+    const out: { variant: string; status: number | string; count?: number; sample?: string }[] = [];
+    for (const [variant, path] of variants) {
+      try {
+        const t = await getToken();
+        const res = await fetch(`${config.vonage.apiBase}${path}`, { headers: { Authorization: `Bearer ${t}`, Accept: "application/json" } });
+        const text = await res.text();
+        let count: number | undefined;
+        try { const j = JSON.parse(text); const arr = items(j, "call_logs"); count = Array.isArray(arr) ? arr.length : undefined; } catch { /* not JSON */ }
+        out.push({ variant, status: res.status, count, sample: text.replace(/\d{6,}/g, (m) => m.slice(0, 3) + "…" + m.slice(-3)).slice(0, 300) });
+        if (res.ok) break;
+      } catch (e) {
+        out.push({ variant, status: "error", sample: String(e).slice(0, 200) });
+      }
+    }
+    return out;
+  },
+
   async liveCalls(): Promise<LiveCall[]> {
     return items(await call("GET", `${TEL()}/calls`), "calls") as LiveCall[];
   },

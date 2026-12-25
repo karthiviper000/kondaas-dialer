@@ -640,9 +640,19 @@ const VIEWS = {
       <tr><td>Zoho CRM logging</td><td>${yes(st.sync.zoho)}</td></tr>
       <tr><td>Last recording sync</td><td>${t(st.sync.lastRunAt)} ${st.sync.lastError ? `<span class="err">${esc(st.sync.lastError)}</span>` : ""}</td></tr>
     </table></div>
+    <div class="card"><h2>📊 Vonage Reports API (call logs)</h2><p class="muted" style="margin-top:0">Call logs include unanswered calls, which recordings don't. This asks Vonage for the last 6 hours of call logs and shows exactly what it answers.</p>
+      <button class="btn" id="rpt">Test Reports API</button><div id="rptOut" style="margin-top:8px"></div></div>
     <div class="card" id="wdcard"><h2>☁️ Zoho WorkDrive – copy call recordings</h2><div id="wdbody" class="muted">Loading…</div></div>
     <div class="card"><h2>Vonage extensions</h2><p class="muted">Use these to fill in staff extensions and Vonage numbers.</p><button class="btn" id="ld">Load from Vonage</button><table id="ex"></table></div>`;
     workdriveCard($("#wdbody", v));
+    $("#rpt", v).onclick = async (e) => {
+      e.target.disabled = true; e.target.textContent = "Asking Vonage…";
+      try {
+        const r = await api("/api/vonage/reports-test");
+        $("#rptOut", v).innerHTML = `<table><tr><th>Way</th><th>Answer</th><th>Call logs</th><th>What Vonage said</th></tr>${r.map((x) => `<tr><td>${esc(x.variant)}</td><td>${x.status === 200 ? pill("200 OK", "ok") : pill(String(x.status), "bad")}</td><td>${x.count ?? ""}</td><td><code style="font-size:11px;white-space:pre-wrap">${esc(x.sample || "")}</code></td></tr>`).join("")}</table>`;
+      } catch (err) { $("#rptOut", v).innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+      e.target.disabled = false; e.target.textContent = "Test Reports API";
+    };
     $("#ld", v).onclick = async () => {
       const ex = await api("/api/vonage/extensions").catch((e) => (alert(e.message), []));
       $("#ex", v).innerHTML = `<tr><th>Extension</th><th>Name</th><th>Login</th><th>Number</th></tr>${ex.map((x) => `<tr><td>${esc(x.extension)}</td><td>${esc(x.name)}</td><td>${esc(x.login)}</td><td>${esc(x.number)}</td></tr>`).join("")}`;
