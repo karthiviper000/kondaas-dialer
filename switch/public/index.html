@@ -163,6 +163,11 @@
   .people .who { min-width:0; gap:4px; }
   .wline { display:flex; align-items:center; gap:6px; } .wline .mv { margin-left:auto; display:flex; gap:4px; }
   .wline2 { display:flex; align-items:center; gap:8px; justify-content:space-between; flex-wrap:wrap; }
+
+  .wdstep { display:flex; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+  .wdn { width:28px; height:28px; border-radius:50%; background:#eef2f6; display:grid; place-items:center; font-weight:700; flex:none; transition:background .3s; }
+  .wdstep.done .wdn { background:var(--ok); color:#fff; }
+  .wdform { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; align-items:center; } .wdform input { flex:1; min-width:150px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -635,7 +640,9 @@ const VIEWS = {
       <tr><td>Zoho CRM logging</td><td>${yes(st.sync.zoho)}</td></tr>
       <tr><td>Last recording sync</td><td>${t(st.sync.lastRunAt)} ${st.sync.lastError ? `<span class="err">${esc(st.sync.lastError)}</span>` : ""}</td></tr>
     </table></div>
+    <div class="card" id="wdcard"><h2>☁️ Zoho WorkDrive – copy call recordings</h2><div id="wdbody" class="muted">Loading…</div></div>
     <div class="card"><h2>Vonage extensions</h2><p class="muted">Use these to fill in staff extensions and Vonage numbers.</p><button class="btn" id="ld">Load from Vonage</button><table id="ex"></table></div>`;
+    workdriveCard($("#wdbody", v));
     $("#ld", v).onclick = async () => {
       const ex = await api("/api/vonage/extensions").catch((e) => (alert(e.message), []));
       $("#ex", v).innerHTML = `<tr><th>Extension</th><th>Name</th><th>Login</th><th>Number</th></tr>${ex.map((x) => `<tr><td>${esc(x.extension)}</td><td>${esc(x.name)}</td><td>${esc(x.login)}</td><td>${esc(x.number)}</td></tr>`).join("")}`;
@@ -643,6 +650,57 @@ const VIEWS = {
   },
 };
 
+
+// ---------- Zoho WorkDrive settings (Setup page) ----------
+async function workdriveCard(box) {
+  let st;
+  try { st = await api("/api/workdrive"); } catch (e) { box.innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }
+  const DCS = [["in", "India (zoho.in)"], ["com", "US (zoho.com)"], ["eu", "Europe (zoho.eu)"], ["com.au", "Australia"], ["jp", "Japan"], ["ca", "Canada"], ["sa", "Saudi Arabia"]];
+  const step = (n, done, title, inner) => `<div class="wdstep ${done ? "done" : ""}"><div class="wdn">${done ? "✓" : n}</div><div style="flex:1"><b>${title}</b>${inner}</div></div>`;
+  box.classList.remove("muted");
+  box.innerHTML = `
+    <p class="muted" style="margin-top:0">Each recording is uploaded to your WorkDrive folder, one subfolder per day, named like <code>2026-12-25 14-30-05 IN +916379653963 Ravi - yazhini 1m58s.mp3</code>. Only recordings are copied; nothing is written to Zoho CRM.</p>
+    ${step(1, st.connected, "Connect to Zoho", st.connected
+      ? `<div class="muted">Connected (${esc(st.dc)}, client ${esc((st.clientId || "").slice(0, 8))}…). <button class="btn" id="wdDis" style="padding:2px 8px;font-size:12px">Disconnect</button></div>`
+      : `<ol class="muted" style="margin:6px 0 8px;padding-left:18px;font-size:13px">
+          <li>Open <b>api-console.zoho.in</b> (signed in with the Zoho account that owns the WorkDrive folder) → <b>Add Client</b> → <b>Self Client</b> → Create.</li>
+          <li>Copy the <b>Client ID</b> and <b>Client Secret</b> below.</li>
+          <li>In the Self Client, tab <b>Generate Code</b>: scope <code>WorkDrive.files.ALL</code>, time 10 minutes, any description → Create → copy the code.</li>
+          <li>Paste the code here and press Connect (within a few minutes).</li></ol>
+        <div class="wdform"><select id="wdDc">${DCS.map(([k, l]) => `<option value="${k}" ${k === st.dc ? "selected" : ""}>${l}</option>`).join("")}</select>
+          <input id="wdId" placeholder="Client ID" value="${esc(st.clientId || "")}"><input id="wdSec" type="password" placeholder="Client Secret"><input id="wdCode" placeholder="Code (1000.xxxx…)">
+          <button class="btn primary" id="wdCon">Connect</button></div>`)}
+    ${step(2, !!st.folderId, "Choose the folder", `<div class="muted" style="font-size:13px">Open the folder in WorkDrive and copy the address from the browser bar.</div>
+      <div class="wdform"><input id="wdLink" placeholder="https://workdrive.zoho.in/…/folders/…" value="" style="flex:2">
+      <button class="btn" id="wdFold" ${st.connected ? "" : "disabled"}>${st.folderId ? "Change folder" : "Use this folder"}</button></div>
+      ${st.folderId ? `<div>Current folder: <b>${esc(st.folderName)}</b></div>` : ""}`)}
+    ${step(3, st.enabled, "Choose what to copy and switch it on", `<div class="wdform">
+      <select id="wdScope"><option value="team" ${st.scope === "team" ? "selected" : ""}>Only numbers in Team &amp; numbers</option><option value="all" ${st.scope === "all" ? "selected" : ""}>All company recordings (every extension)</option></select>
+      <select id="wdSince"><option value="now">Starting now</option><option value="1">From yesterday</option><option value="7">From the last 7 days</option><option value="30">From the last 30 days</option></select>
+      <label class="toggle"><input type="checkbox" id="wdOn" ${st.enabled ? "checked" : ""} ${st.connected && st.folderId ? "" : "disabled"}><span></span><b>${st.enabled ? "On" : "Off"}</b></label></div>
+      ${st.since ? `<div class="muted" style="font-size:12px">Copying recordings from ${t(st.since)}.</div>` : ""}`)}
+    <div class="kpis" style="margin-top:10px">
+      <div class="kpi" style="--c:#12b76a"><b>${st.uploadedToday}</b><span>uploaded today</span></div>
+      <div class="kpi" style="--c:#1d4ed8"><b>${st.uploadedTotal}</b><span>uploaded in total</span></div>
+      <div class="kpi" style="--c:#f59e0b"><b>${st.pending}</b><span>waiting</span></div>
+      <div class="kpi" style="--c:#ef4444"><b>${st.failed}</b><span>failed 5 times</span></div></div>
+    <div class="row" style="margin-top:8px"><button class="btn" id="wdRun" ${st.enabled ? "" : "disabled"}>Upload now</button><button class="btn" id="wdRetry" ${st.failed ? "" : "disabled"}>Retry failed</button>
+      <span class="muted" style="font-size:12px">Runs by itself after every recording check (every 5 minutes)${st.lastRun ? " · last run " + t(st.lastRun) : ""}.</span></div>
+    ${st.lastError ? `<div class="err" style="margin-top:6px;font-size:12px">Last error: ${esc(st.lastError)}</div>` : ""}`;
+  const go = async (path, method, bodyObj, msg) => {
+    try { await api(path, { method, body: bodyObj }); toast(msg); } catch (e) { toast(e.message, true); }
+    workdriveCard(box);
+  };
+  const q = (id) => box.querySelector("#" + id);
+  if (q("wdCon")) q("wdCon").onclick = (e) => { e.target.disabled = true; e.target.textContent = "Connecting…"; go("/api/workdrive/connect", "POST", { dc: q("wdDc").value, clientId: q("wdId").value, clientSecret: q("wdSec").value, code: q("wdCode").value }, "Connected to Zoho WorkDrive"); };
+  if (q("wdDis")) q("wdDis").onclick = () => confirm("Disconnect WorkDrive? Uploads stop; files already in WorkDrive stay.") && go("/api/workdrive", "DELETE", undefined, "Disconnected");
+  q("wdFold").onclick = () => go("/api/workdrive/folder", "POST", { link: q("wdLink").value }, "Folder saved");
+  q("wdScope").onchange = (e) => go("/api/workdrive", "PUT", { scope: e.target.value }, "Saved");
+  q("wdSince").onchange = (e) => { const d = e.target.value; go("/api/workdrive", "PUT", { since: d === "now" ? new Date().toISOString() : new Date(Date.now() - Number(d) * 86400000).toISOString() }, "Saved"); };
+  q("wdOn").onchange = (e) => go("/api/workdrive", "PUT", { enabled: e.target.checked }, e.target.checked ? "WorkDrive copying is ON" : "WorkDrive copying is OFF");
+  q("wdRun").onclick = (e) => { e.target.disabled = true; e.target.textContent = "Uploading…"; go("/api/workdrive/run", "POST", {}, "Upload run finished"); };
+  q("wdRetry").onclick = () => go("/api/workdrive/retry", "POST", {}, "Failed recordings will be tried again");
+}
 
 const ro = { state: { q: "", stage: "all" }, flash: null };
 function toast(msg, bad) {

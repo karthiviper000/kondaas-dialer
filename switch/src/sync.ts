@@ -8,6 +8,7 @@ import { toE164 } from "./phone";
 import { uploadRecording } from "./sharepoint";
 import { vonage } from "./vonage";
 import { logCall } from "./zoho";
+import { pushToWorkDrive } from "./workdrive";
 
 export const syncState = { lastRunAt: null as string | null, lastError: null as string | null, lastCount: 0 };
 
@@ -114,6 +115,7 @@ export function startSync() {
     try {
       await syncRecordings();
       syncState.lastError = null;
+      await pushToWorkDrive().catch((e) => addLog("error", `WorkDrive upload failed: ${e}`));
     } catch (e) {
       syncState.lastError = String(e);
       addLog("error", `Recording sync failed: ${e}`);

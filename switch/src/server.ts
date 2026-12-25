@@ -6,6 +6,7 @@ import { addLog, db, nowIso, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
 import { ensureRuleForStaff, ruleMembers, setMembers } from "./routing";
 import { notePresence, overview } from "./overview";
+import { chooseFolder, connect, disconnect, pushToWorkDrive, retryFailed, saveOptions, wdStatus } from "./workdrive";
 import { didText, last10, mask, sameNumber, toE164 } from "./phone";
 import { missedNotReturned, syncState } from "./sync";
 import { vonage, VonageError } from "./vonage";
@@ -107,6 +108,22 @@ route("GET", "/api/status", LEADS, () =>
   }),
 );
 route("GET", "/api/overview", LEADS, () => json(overview()));
+
+// ---------- Zoho WorkDrive: copy recordings into a folder ----------
+const wdTry = async (f: () => Promise<unknown> | unknown) => {
+  try { await f(); return json(wdStatus()); } catch (e) { return fail(400, String(e instanceof Error ? e.message : e)); }
+};
+route("GET", "/api/workdrive", ADMIN, () => json(wdStatus()));
+route("POST", "/api/workdrive/connect", ADMIN, async (req, _p, u) => {
+  const b = await body(req);
+  if (!b.clientId || !b.clientSecret || !b.code) return fail(400, "Client ID, client secret and the code are all needed");
+  return wdTry(() => connect(String(b.dc || "in"), String(b.clientId), String(b.clientSecret), String(b.code), u!.username));
+});
+route("POST", "/api/workdrive/folder", ADMIN, async (req, _p, u) => { const b = await body(req); return wdTry(() => chooseFolder(String(b.link ?? ""), u!.username)); });
+route("PUT", "/api/workdrive", ADMIN, async (req, _p, u) => { const b = await body(req); return wdTry(() => saveOptions(b, u!.username)); });
+route("POST", "/api/workdrive/retry", ADMIN, () => wdTry(() => retryFailed()));
+route("POST", "/api/workdrive/run", ADMIN, () => wdTry(() => pushToWorkDrive()));
+route("DELETE", "/api/workdrive", ADMIN, (_r, _p, u) => wdTry(() => disconnect(u!.username)));
 route("POST", "/api/app/ping", ANY, () => json({ ok: true, at: new Date().toISOString() }));
 route("GET", "/api/live", LEADS, () => json({ calls: engineState.liveCalls, switching: engineState.tracked() }));
 
