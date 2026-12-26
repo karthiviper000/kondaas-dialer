@@ -56,7 +56,7 @@ const FROM = `FROM calls c LEFT JOIN staff s ON s.id = c.staff_id LEFT JOIN cust
 const HAS_REC = "EXISTS (SELECT 1 FROM recordings x WHERE x.vonage_call_id = c.vonage_call_id)";
 const INTERNAL = "EXISTS (SELECT 1 FROM recordings x WHERE x.vonage_call_id = c.vonage_call_id AND x.direction = 'intra_pbx')";
 
-function where(u: Staff, q: URLSearchParams) {
+function where(u: Staff, q: URLSearchParams, teamExts?: string[] | null) {
   const w = scope(u);
   const sql = [w.sql], args = [...w.args];
   const iso = (k: string) => { const d = new Date(q.get(k) ?? ""); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
@@ -64,7 +64,11 @@ function where(u: Staff, q: URLSearchParams) {
   if (from) { sql.push("c.started_at >= ?"); args.push(from); }
   if (to) { sql.push("c.started_at < ?"); args.push(to); }
   const line = q.get("line");
-  if (line) { sql.push("(c.line = ? OR s.extension = ?)"); args.push(line, line); }
+  // Same rule as the dashboard and Reports (OWNER in people.ts): whoever took the call, else its extension.
+  if (line) {
+    sql.push("COALESCE(CASE WHEN s.role != 'admin' THEN NULLIF(s.extension, '') END, c.line) IN (SELECT value FROM json_each(?))");
+    args.push(JSON.stringify(line.startsWith("team:") ? teamExts ?? [] : [line]));
+  }
   switch (q.get("show")) {
     case "in": sql.push(`c.direction = 'inbound' AND NOT ${INTERNAL}`); break;
     case "out": sql.push(`c.direction = 'outbound' AND NOT ${INTERNAL}`); break;
@@ -90,8 +94,8 @@ export type HistoryRow = {
   line: string | null; result: string; duration_s: number | null; recordings: { id: string; duration_s: number | null; url: string | null }[];
 };
 
-export function history(u: Staff, q: URLSearchParams, limit = 100, offset = 0): { rows: HistoryRow[]; total: number } {
-  const w = where(u, q);
+export function history(u: Staff, q: URLSearchParams, limit = 100, offset = 0, teamExts?: string[] | null): { rows: HistoryRow[]; total: number } {
+  const w = where(u, q, teamExts);
   const total = (db.query(`SELECT COUNT(*) n ${FROM} WHERE ${w.sql}`).get(...w.args) as { n: number }).n;
   const calls = db.query(
     `SELECT c.id, c.vonage_call_id, c.started_at, c.direction, c.customer_number, c.result, c.duration_s, c.line, s.name staff_name, cu.name customer_name,
@@ -141,10 +145,10 @@ const LABEL: Record<string, string> = { in: "Incoming", out: "Outgoing", interna
 const niceNumber = (n: string) => { const d = n.replace(/\D/g, ""); return d.length === 12 && d.startsWith("91") ? `0${d.slice(2, 7)} ${d.slice(7)}` : d.length > 10 ? `${d.slice(0, -5)} ${d.slice(-5)}` : d; };
 
 /** The same list as a CSV that opens in Excel. Numbers are spaced so Excel keeps them as text. */
-export function historyCsv(u: Staff, q: URLSearchParams): string {
+export function historyCsv(u: Staff, q: URLSearchParams, teamExts?: string[] | null): string {
   const cell = (v: unknown) => { let t = String(v ?? ""); if (/^[=+\-@\t]/.test(t)) t = `'${t}`; return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const mmss = (s: number | null) => (s == null ? "" : `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`);
-  const lines = history(u, q, 100_000).rows.map((r) => {
+  const lines = history(u, q, 100_000, 0, teamExts).rows.map((r) => {
     const at = new Date(new Date(r.started_at).getTime() + 330 * 60_000).toISOString();
     return [at.slice(0, 10), at.slice(11, 19), LABEL[r.kind], niceNumber(r.other), r.customer_name, r.who, r.line, LABEL[r.result], mmss(r.duration_s), r.recordings.length || ""].map(cell).join(",");
   });

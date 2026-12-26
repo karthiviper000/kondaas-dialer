@@ -9,6 +9,7 @@ import { ensureRuleForStaff, ruleMembers, setMembers } from "./routing";
 import { dayOverview, notePresence, overview } from "./overview";
 import { forwardingView, removeNoAnswer, setNoAnswer, startForward, stopForward } from "./forwarding";
 import { chooseFolder, connect, disconnect, pushToWorkDrive, retryFailed, saveOptions, wdStatus } from "./workdrive";
+import { extsOf, people, report, saveTeam, teamNames } from "./people";
 import { didText, last10, mask, sameNumber, toE164 } from "./phone";
 import { history, historyCsv, lineChoices, recordingFor } from "./history";
 import { seal } from "./secret";
@@ -127,10 +128,18 @@ route("GET", "/api/status", LEADS, () =>
       .get(new Date(new Date().setHours(0, 0, 0, 0)).toISOString()),
   }),
 );
-route("GET", "/api/overview", LEADS, () => json(overview()));
+route("GET", "/api/overview", LEADS, (req) => json(overview(new URL(req.url).searchParams.get("who"))));
+route("GET", "/api/people", LEADS, () => { const list = people(); return json({ people: list, teams: teamNames(list) }); });
+route("PUT", "/api/teams", ADMIN, async (req, _p, u) => {
+  try { saveTeam(await body(req), u!.username); return json({ ok: true }); } catch (e) { return fail(400, String((e as Error).message ?? e)); }
+});
+route("GET", "/api/report", LEADS, (req) => {
+  const q = new URL(req.url).searchParams, iso = (k: string) => { const d = new Date(q.get(k) ?? ""); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
+  return json(report(iso("from"), iso("to")));
+});
 route("GET", "/api/overview/day", LEADS, (req) => {
-  const ago = Number(new URL(req.url).searchParams.get("ago"));
-  return Number.isInteger(ago) && ago >= 0 && ago <= 6 ? json(dayOverview(ago)) : fail(400, "Choose one of the last 7 days");
+  const q = new URL(req.url).searchParams, ago = Number(q.get("ago"));
+  return Number.isInteger(ago) && ago >= 0 && ago <= 6 ? json(dayOverview(ago, q.get("who"))) : fail(400, "Choose one of the last 7 days");
 });
 
 // ---------- Zoho WorkDrive: copy recordings into a folder ----------
@@ -299,11 +308,11 @@ route("GET", "/api/missed", LEADS, () => json(missedNotReturned()));
 route("GET", "/api/history", ANY, (req, _p, u) => {
   const q = new URL(req.url).searchParams;
   const offset = Math.max(0, Number(q.get("offset")) || 0);
-  return json({ ...history(u!, q, 100, offset), ...(offset === 0 && u!.role !== "staff" ? { lines: lineChoices() } : {}) });
+  return json({ ...history(u!, q, 100, offset, extsOf(q.get("line"))), ...(offset === 0 && u!.role !== "staff" ? { lines: lineChoices() } : {}) });
 });
 route("GET", "/api/history/export", ANY, (req, _p, u) => {
   addLog("audit", "Downloaded the call list", null, u!.username);
-  return new Response(historyCsv(u!, new URL(req.url).searchParams), { headers: { "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store" } });
+  return new Response(historyCsv(u!, new URL(req.url).searchParams, extsOf(new URL(req.url).searchParams.get("line"))), { headers: { "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store" } });
 });
 route("GET", "/api/history/audio/:id", ANY, async (req, p, u) => {
   const rec = recordingFor(u!, p.id!);

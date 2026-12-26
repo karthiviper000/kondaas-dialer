@@ -285,11 +285,13 @@
   [data-theme=slate] :is(.strip b,.issue .big,.lc b,.tile b,.kpi b) { font-family:Outfit,system-ui,sans-serif; font-weight:300; letter-spacing:-.01em; }
   [data-theme=slate] .titlebar h1 { font-weight:300; } [data-theme=slate] .card { border-radius:14px; border-color:#ffffff0f; } [data-theme=slate] .card > h2:first-child { font-size:17px; font-weight:400; }
   [data-theme=slate] :is(.phone,.shift,.people li,.left-off,.lc) { background-color:#1b1f2d; border-radius:10px; } [data-theme=slate] .cut { border-radius:14px; } [data-theme=slate] .cut::before { border-radius:13px; }
-  [data-theme=slate] .slate-only { display:block !important; } [data-theme=slate] :is(.tsearch,.tlink).slate-only { display:flex !important; } [data-theme=slate] .own .slate-only { display:none !important; }
+  [data-theme=slate] .slate-only { display:block !important; } [data-theme=slate] .tlink.slate-only { display:flex !important; } [data-theme=slate] .own .slate-only { display:none !important; }
   [data-theme=slate] .strip { gap:10px 44px; } [data-theme=slate] .strip b { font-size:42px; line-height:1; } [data-theme=slate] .strip div { font-size:13px; } [data-theme=slate] .strip .x { display:none; }
   [data-theme=slate] .strip div:not(.x)::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c); margin-right:7px; } [data-theme=slate] .strip b { margin-bottom:6px; } [data-theme=slate] .strip div { display:grid; grid-template-columns:auto 1fr; align-items:baseline; } [data-theme=slate] .strip b { grid-column:1/-1; }
   /* top bar: search, link state, then the person on the right */
-  .tsearch input { width:100%; border:0; background:none; padding:0; outline:none; } .tsearch { align-items:center; gap:10px; flex:0 1 300px; height:44px; padding:0 16px; border-radius:22px; background:#ffffff12; border:1px solid #ffffff14; } .tsearch:focus-within { border-color:var(--accent); } .tsearch svg { width:18px; height:18px; flex:none; stroke:var(--muted); fill:none; stroke-width:1.8; stroke-linecap:round; }
+  .ttl { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; } #pwho { max-width:280px; border-radius:22px; min-height:42px; padding:6px 14px; } #pwho.on { border-color:var(--accent); color:var(--accent); } #pwho option, #pwho optgroup { color:var(--ink); }
+  .own .tsearch { display:none; } .me { order:-1; } .topbar .tsearch { align-self:center; }
+  .tsearch input { width:100%; border:0; background:none; padding:0; outline:none; } .tsearch { display:flex; align-items:center; gap:10px; flex:0 1 300px; height:44px; padding:0 16px; border-radius:22px; background:#ffffff12; border:1px solid #ffffff14; } .tsearch:focus-within { border-color:var(--accent); } .tsearch svg { width:18px; height:18px; flex:none; stroke:var(--muted); fill:none; stroke-width:1.8; stroke-linecap:round; }
   .tlink { align-items:center; gap:8px; height:44px; padding:0 18px; border-radius:22px; background:#ffffff12; border:1px solid #ffffff14; font-size:14px; white-space:nowrap; } .tlink::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--ok); } .tlink.down::before { background:var(--bad); } .tlink:empty { display:none !important; }
   [data-theme=slate] .topbar { align-items:center; } [data-theme=slate] .me { order:5; min-width:0; padding:0; } [data-theme=slate] .ava { background:#3d5287; color:#fff; box-shadow:none; } [data-theme=slate] .today { margin:0 auto; } [data-theme=slate] .today b { font-size:15px; font-weight:400; } [data-theme=slate] .tools { padding:0; }
   [data-theme=slate] .badge { color:#3a0a10; }
@@ -300,8 +302,11 @@
   @media (max-width:760px) { [data-theme=slate] .rail { background:#1b1f2d; } [data-theme=slate] .tlink.slate-only { display:none !important; } [data-theme=slate] .strip b { font-size:32px; } }
   /* home: this theme's panels come first, the rest follow */
   [data-theme=slate] .home-grid > * { order:3; } [data-theme=slate] .home-grid > .s1 { order:1; } [data-theme=slate] .home-grid > .s2 { order:2; }
-  .big3 { font-size:32px; font-weight:300; line-height:1.1; } .big3 small { font-size:13px; color:var(--muted); margin-left:6px; } .s1 .muted { font-size:12px; } .s1 svg { display:block; width:100%; height:auto; margin-top:10px; } .s1 svg text { font-size:12px; fill:var(--muted); } .s1 svg .tip { fill:var(--ink); }
+  .big3 { white-space:nowrap; font-size:32px; font-weight:300; line-height:1.1; } .big3 small { font-size:13px; color:var(--muted); margin-left:6px; } .s1 .muted { font-size:12px; } .s1 svg { display:block; width:100%; height:auto; margin-top:10px; } .s1 svg text { font-size:12px; fill:var(--muted); } .s1 svg .tip { fill:var(--ink); }
   .s1 .top { display:flex; justify-content:space-between; align-items:center; gap:10px; min-height:40px; }
+  .rep td, .rep th { vertical-align:middle; padding:9px 10px; white-space:nowrap; } .rep .n { text-align:right; font-variant-numeric:tabular-nums; } .rep th button { border:0; background:none; color:inherit; font:inherit; cursor:pointer; padding:4px 0; } .rep th button:hover, .rep th [aria-pressed=true] { color:var(--accent); } .rep .nm { border:0; background:none; color:var(--ink); font:inherit; font-weight:500; cursor:pointer; padding:4px 0; text-align:left; } .rep .nm:hover { color:var(--accent); text-decoration:underline; } .rep .nm small { color:var(--muted); font-weight:400; margin-left:6px; } .rep tfoot td { font-weight:500; border:0; } .rep .z { color:var(--muted); } .rep .z .nm { color:var(--muted); }
+  .rep .cb { display:inline-block; width:90px; margin-left:10px; vertical-align:middle; } .filters .segm button { min-height:34px; }
+  .pick-list { max-height:300px; overflow:auto; border:1px solid var(--line); border-radius:10px; margin:8px 0 14px; } .pick-list label { display:flex; align-items:center; gap:10px; min-height:40px; padding:4px 12px; cursor:pointer; } .pick-list label:hover { background:#ffffff0d; } .pick-list small { color:var(--muted); margin-left:auto; }
   .segm { display:flex; background:#ffffff12; border-radius:18px; padding:3px; } .segm button { border:0; background:none; color:var(--muted); font:inherit; font-size:13px; min-height:32px; padding:0 14px; border-radius:16px; cursor:pointer; } .segm button[aria-pressed=true] { background:#ffffff26; color:var(--ink); }
   [data-theme=slate] .wall { display:none; } .rows { display:grid; gap:8px; max-height:380px; overflow:auto; }
   .lr { display:grid; grid-template-columns:42px minmax(0,1.5fr) minmax(0,1.2fr) 84px 92px; gap:12px; align-items:center; padding:9px 14px 9px 10px; border-radius:26px; background:#ffffff0a; } .lr .ci { width:38px; height:38px; border-radius:50%; background:#ffffff14; display:grid; place-items:center; } .lr .ci svg { width:18px; height:18px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; } .lr small { display:block; font-size:12px; color:var(--muted); } .lr span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .lr .tm { font-variant-numeric:tabular-nums; }
@@ -312,7 +317,7 @@
   [data-theme=slate] .strip b { order:-1; }
   [data-theme=slate] .home-grid > .card:has(#h-shifts), [data-theme=slate] .home-grid > .card:has(#h-staff) { order:4; } [data-theme=slate] .home-grid > .card:has(#h-phones), [data-theme=slate] .home-grid > .card:has(#h-events) { order:5; }
   @media (min-width:1181px) { [data-theme=slate] .home-grid > .card:has(#h-staff) { grid-column:span 8; } [data-theme=slate] .home-grid > .card:has(#h-events) { grid-column:span 12; } }
-  @media (max-width:760px) { [data-theme=slate] .topbar { flex-wrap:wrap; gap:10px; } [data-theme=slate] .tsearch { flex:1 1 100%; order:9; } [data-theme=slate] .me { order:0; } [data-theme=slate] .strip { gap:10px 28px; } }
+  @media (max-width:760px) { .topbar { flex-wrap:wrap; gap:10px; } .topbar .tsearch { flex:1 1 100%; order:9; } [data-theme=teal] .topbar { padding-bottom:10px; } [data-theme=teal] .topbar .tsearch { flex-basis:calc(100% - 20px); margin:0 10px; } [data-theme=slate] .me { order:0; } [data-theme=slate] .strip { gap:10px 28px; } }
   @media (max-width:760px) { .lr { grid-template-columns:42px minmax(0,1fr) 78px; border-radius:16px; } .lr .st { grid-column:2; grid-row:2; } .lr .tm { grid-column:3; grid-row:1; } .lr .dr { display:none; } }
 
   @media (max-width:1180px) { .span8,.span6,.span4 { grid-column:span 12; } .issues { grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); } .ro-hero { grid-template-columns:auto 1fr; } .left-off { grid-column:span 2; } }
@@ -343,7 +348,7 @@
   </aside>
   <div class="page">
     <div class="topbar">
-      <form class="tsearch slate-only" id="tsearch" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/></svg><input type="search" id="tq" placeholder="Search calls: number or name" aria-label="Search calls"></form>
+      <form class="tsearch" id="tsearch" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/></svg><input type="search" id="tq" placeholder="Search calls: number or name" aria-label="Search calls"></form>
       <span class="tlink slate-only" id="tlink"></span>
       <div class="me cut"><span class="ava" id="ava"></span><span id="who"></span></div>
       <div class="today"><b id="tdate"></b><span id="ttime"></span></div>
@@ -351,7 +356,7 @@
         <div class="themes"><button class="tool" id="themebtn" title="Theme" aria-label="Theme" aria-haspopup="true" aria-expanded="false"></button><div id="thememenu" class="hidden" role="menu"><button role="menuitemradio" data-theme-pick="violet"><span class="sw violet"></span>Violet</button><button role="menuitemradio" data-theme-pick="slate"><span class="sw slate"></span>Slate</button><button role="menuitemradio" data-theme-pick="teal"><span class="sw teal"></span>Teal</button></div></div>
         <button class="tool" id="tmissed" title="Missed calls not returned" aria-label="Missed calls not returned"><span class="badge" id="bmissed"></span></button></div>
     </div>
-    <div class="titlebar"><h1 id="ptitle"></h1><div class="strip" id="pstrip"></div></div>
+    <div class="titlebar"><div class="ttl"><h1 id="ptitle"></h1><select id="pwho" class="hidden" aria-label="Show calls of"></select></div><div class="strip" id="pstrip"></div></div>
     <main id="view"></main>
   </div>
 </div>
@@ -387,7 +392,7 @@ $("#lp").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#lb").cl
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); signOut(); };
 function signOut() { token = null; sessionStorage.removeItem("t"); $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
 
-const TABS = [["home", "Home"], ["rollout", "Rollout"], ["live", "Live"], ["rules", "Team & numbers"], ["calls", "Calls"], ["missed", "Missed"], ["log", "Switch log"], ["setup", "Setup"]];
+const TABS = [["home", "Home"], ["rollout", "Rollout"], ["live", "Live"], ["rules", "Team & numbers"], ["calls", "Calls"], ["missed", "Missed"], ["reports", "Reports"], ["log", "Switch log"], ["setup", "Setup"]];
 const ICONS = {
   home: '<path d="M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/>',
   rollout: '<path d="m12 4 8.5 4.5L12 13 3.5 8.500z"/><path d="m3.500 13 8.500 4.500 8.500-4.500"/>',
@@ -395,6 +400,7 @@ const ICONS = {
   rules: '<circle cx="9" cy="9" r="3.200"/><path d="M3 19c.6-3.400 3-5 6-5s5.400 1.600 6 5M15.500 6.200a3 3 0 0 1 0 5.600M17.500 14.400c2 .7 3.200 2.200 3.500 4.600"/>',
   calls: '<path d="M6.500 4h3l1.500 4-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2 4 1.500v3A1.800 1.800 0 0 1 18 19.500 14.500 14.500 0 0 1 4.500 6 1.800 1.800 0 0 1 6.500 4z"/>',
   missed: '<path d="m4 7 7 7 8-8M19 6h-5M19 6v5"/><path d="M5 19c4-2.500 10-2.500 14 0"/>',
+  reports: '<path d="M4.500 20h15M7 16.500v-5M12 16.500v-10M17 16.500v-7"/>',
   mic: '<rect x="9" y="3.500" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>',
   log: '<rect x="4.500" y="4" width="15" height="16" rx="3"/><path d="M8.500 9h7M8.500 12.500h7M8.500 16h4"/>',
   setup: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
@@ -463,10 +469,29 @@ async function render() {
   document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.t === tab));
   const v = $("#view");
   $("#ptitle").textContent = me.role === "staff" ? "My calls" : tab === "home" ? "Dashboard" : (TABS.find(([k]) => k === tab) || [, ""])[1];
-  $("#pstrip").innerHTML = ""; $("#catbtn").classList.toggle("hidden", tab !== "home");
+  $("#pstrip").innerHTML = ""; $("#pwho").classList.toggle("hidden", tab !== "home"); $("#catbtn").classList.toggle("hidden", tab !== "home");
   v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter"); setTimeout(() => v.classList.remove("enter"), 400);
   try { await VIEWS[tab](v); } catch (e) { v.innerHTML = `<div class="banner warn">${esc(e.message)}</div>`; }
 }
+
+// Who the dashboard shows: "" everyone, "team:Name" or "line:464".
+let who = ""; try { who = sessionStorage.getItem("who") || ""; } catch { /* storage blocked */ }
+const setWho = (w) => { who = w; try { sessionStorage.setItem("who", w); } catch { /* storage blocked */ } };
+const whoOptions = (pp, all, pre = "line:") => `<option value="">${all}</option>` +
+  (pp.teams.length ? `<optgroup label="Teams">${pp.teams.map((x) => `<option value="team:${esc(x)}">Team ${esc(x)}</option>`).join("")}</optgroup>` : "") +
+  `<optgroup label="People">${pp.people.map((p) => `<option value="${pre}${esc(p.ext)}">${esc(p.name)} · ${esc(p.ext)}</option>`).join("")}</optgroup>`;
+/** from/to for a period choice: 1 today, y yesterday, 7, 30, all, pick. */
+function periodParams(f) {
+  const day = (d) => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + d); return x.toISOString(); }, p = new URLSearchParams();
+  if (f.period === "pick") {
+    if (f.from) p.set("from", new Date(f.from + "T00:00").toISOString());
+    if (f.to) { const e = new Date(f.to + "T00:00"); e.setDate(e.getDate() + 1); p.set("to", e.toISOString()); }
+  } else if (f.period === "y") { p.set("from", day(-1)); p.set("to", day(0)); }
+  else if (f.period !== "all") p.set("from", day(1 - Number(f.period)));
+  return p;
+}
+const saveFile = (blob, name) => { const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); };
+const PERIODS = `<option value="1">Today</option><option value="y">Yesterday</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">Everything</option><option value="pick">Choose dates</option>`;
 
 const VIEWS = {
 
@@ -490,6 +515,21 @@ const VIEWS = {
       <div class="card span6"><h2>What just happened</h2><div id="h-events" style="max-height:290px;overflow:auto"></div></div>
     </div>`;
     const cats = Cats.start(v);
+    const sel = $("#pwho");
+    api("/api/people").then((pp) => {
+      if (tab !== "home") return;
+      sel.innerHTML = whoOptions(pp, "Everyone"); sel.value = who;
+      if (sel.value !== who) { setWho(""); sel.value = ""; } // that team or person is gone
+      sel.classList.toggle("on", !!who);
+    }).catch(() => {});
+    sel.onchange = async () => {
+      setWho(sel.value); sel.classList.toggle("on", !!who); ask++;
+      try {
+        if (range === "day") { const w = who, got = await api(`/api/overview/day?ago=${picked.ago}&who=${encodeURIComponent(w)}`); if (w !== who || !v.isConnected) return; picked = got; }
+        first = true; await draw();
+        if (range === "day") setHtml($("#h-daysum", v), daySum());
+      } catch (e) { toast(e.message, true); }
+    };
     let first = true, lastKpi = {}, range = "today", data = null, picked = null; // picked: an earlier day shown in the chart
     try { range = localStorage.getItem("range") || "today"; } catch { /* storage blocked */ }
     $("#h-range", v).value = range;
@@ -559,7 +599,7 @@ const VIEWS = {
     const week = () => {
       const d = data.daily, x = (i) => 6 + (i * (W3 - 12)) / 6, nm = (q) => new Date(q.day).toLocaleDateString("en-IN", { weekday: "short" }), has = d.map((q, i) => [x(i), q.avg_s, nm(q)]).filter((q) => q[1] != null);
       const past = d.slice(0, 6).filter((q) => q.avg_n), n = past.reduce((a, q) => a + q.avg_n, 0), avg = n ? past.reduce((a, q) => a + q.avg_s * q.avg_n, 0) / n : 0, now = d[6].avg_s, ch = avg && now ? Math.round((now / avg - 1) * 100) : null;
-      return `<div class="top"><span class="big3">${ms(avg)}<small>average before today</small></span>${ch === null ? "" : `<span class="muted">Today ${ch === 0 ? "the same" : `${Math.abs(ch)}% ${ch > 0 ? "longer" : "shorter"}`}</span>`}</div>${plot([{ p: has, c: "#6d7996", w: 1.6, last: d[6].avg_s != null }], d.map((q, i) => [x(i), nm(q)]), "Average call length each day")}<p class="muted" style="margin:6px 0 0">Blue: up to today.</p>`;
+      return `<div class="top"><span class="big3">${ms(avg)}<small>before today</small></span></div>${plot([{ p: has, c: "#6d7996", w: 1.6, last: d[6].avg_s != null }], d.map((q, i) => [x(i), nm(q)]), "Average call length each day")}<p class="muted" style="margin:6px 0 0">${ch === null ? "" : `Today is ${ch === 0 ? "about the same" : `${Math.abs(ch)}% ${ch > 0 ? "longer" : "shorter"}`}. `}Blue: up to today.</p>`;
     };
     const today = () => {
       const x = (h) => 6 + (h * (W3 - 12)) / 23, pts = (a) => a.map((v, h) => [x(h), v, `${h}:00`]).filter((q) => q[1] != null);
@@ -603,14 +643,14 @@ const VIEWS = {
       const ago = Number(b.dataset.ago), my = ++ask;
       try {
         if (!ago) showRange("today");
-        else { const got = await api("/api/overview/day?ago=" + ago); if (my !== ask || !v.isConnected || !$("#h-chart", v)) return; picked = got; showRange("day"); }
+        else { const got = await api(`/api/overview/day?ago=${ago}&who=${encodeURIComponent(who)}`); if (my !== ask || !v.isConnected || !$("#h-chart", v)) return; picked = got; showRange("day"); }
         $(`#h-days [data-ago="${ago}"]`, v)?.focus({ preventScroll: true });
       } catch (err) { toast(err.message, true); }
     };
     $("#h-daysum", v).onclick = (e) => {
       if (!e.target.closest("[data-list]")) return;
       const d = dayAt(picked.ago).toLocaleDateString("en-CA");
-      try { sessionStorage.setItem("cf", JSON.stringify({ period: "pick", from: d, to: d })); } catch { /* storage blocked */ }
+      try { sessionStorage.setItem("cf", JSON.stringify({ period: "pick", from: d, to: d, line: who.replace(/^line:/, "") })); } catch { /* storage blocked */ }
       goTab("calls");
     };
 
@@ -653,7 +693,8 @@ const VIEWS = {
 
     const draw = async () => {
       if (!v.isConnected || tab !== "home") return;
-      const d = await api("/api/overview");
+      const asked = who, d = await api("/api/overview?who=" + encodeURIComponent(asked));
+      if (asked !== who) return; // someone else was chosen meanwhile
       if (tab !== "home" || !$("#h-chart", v)) return; // moved to another page while loading
       data = d;
       const sl = theme() === "slate";
@@ -997,14 +1038,8 @@ const VIEWS = {
       <p class="muted" id="hcount" style="margin:4px 0 10px" aria-live="polite"></p>
       <div class="hist"><table><thead><tr><th>When</th><th>Call</th><th>Customer</th>${own ? "" : "<th>Staff</th>"}<th>Length</th><th>Recording</th></tr></thead><tbody id="hrows"></tbody></table></div>
       <div style="text-align:center;margin-top:14px"><button class="btn hidden" id="more">Show more</button></div></div>`;
-    const day = (d) => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + d); return x.toISOString(); };
     const query = () => {
-      const p = new URLSearchParams();
-      if (f.period === "pick") {
-        if (f.from) p.set("from", new Date(f.from + "T00:00").toISOString());
-        if (f.to) { const e = new Date(f.to + "T00:00"); e.setDate(e.getDate() + 1); p.set("to", e.toISOString()); }
-      } else if (f.period === "y") { p.set("from", day(-1)); p.set("to", day(0)); }
-      else if (f.period !== "all") p.set("from", day(1 - Number(f.period)));
+      const p = periodParams(f);
       for (const k of ["show", "line", "q"]) if (f[k]) p.set(k, f[k]);
       return p;
     };
@@ -1024,7 +1059,7 @@ const VIEWS = {
       try {
         const r = await api("/api/history?" + p);
         if (my !== seq || !v.isConnected || !$("#hrows", v)) return; // a newer choice was made meanwhile
-        if (r.lines && !own) { const sel = $('[data-f="line"]', v); sel.innerHTML = `<option value="">Everyone</option>` + r.lines.map((l) => `<option value="${esc(l.ext)}">${esc(l.name || "Extension")} · ${esc(l.ext)}</option>`).join(""); sel.value = f.line; }
+        if (r.lines && !own) { const sel = $('[data-f="line"]', v), pp = await api("/api/people"); if (my !== seq) return; sel.innerHTML = whoOptions({ teams: pp.teams, people: r.lines.map((l) => ({ ext: l.ext, name: l.name || "Extension" })) }, "Everyone", ""); sel.value = f.line; }
         const html = r.rows.map(row).join("");
         if (more) $("#hrows", v).insertAdjacentHTML("beforeend", html); else { stop(); $("#hrows", v).innerHTML = html; }
         got += r.rows.length;
@@ -1066,6 +1101,68 @@ const VIEWS = {
       try { saveAs((await getFile("/api/history/export?" + query())).blob, `calls-${new Date().toLocaleDateString("en-CA")}.csv`); } catch (err) { toast(err.message, true); }
       b.disabled = false;
     };
+    await load();
+  },
+
+  async reports(v) {
+    const f = { period: "7", from: "", to: "", by: "people", team: "", sort: "calls", up: false, ...(() => { try { return JSON.parse(sessionStorage.getItem("rf")) || {}; } catch { return {}; } })() };
+    const admin = me.role === "admin";
+    v.innerHTML = `<div class="card"><div class="filters">
+        <span class="segm"><button data-by="people">People</button><button data-by="teams">Teams</button></span>
+        <label>When<select data-r="period">${PERIODS}</select></label><label data-dates>From<input type="date" data-r="from"></label><label data-dates>To<input type="date" data-r="to"></label>
+        <label data-team>Team<select data-r="team"></select></label><span class="grow"></span>
+        ${admin ? `<button class="btn" id="teams">Edit teams</button>` : ""}<button class="btn" id="rcsv">Download list</button></div>
+      <p class="muted" style="margin:10px 0" id="rnote"></p><div class="hist"><table class="rep" id="rtab"></table></div></div>`;
+    const COLS = [["name", "Name"], ["team", "Team"], ["calls", "Calls"], ["inbound", "Incoming"], ["outbound", "Outgoing"], ["missed", "Missed"], ["avg", "Average"], ["longest_s", "Longest"], ["talk_s", "Total talk"]];
+    const hms = (n) => { n = Math.round(n || 0); return n >= 3600 ? `${Math.floor(n / 3600)}h ${String(Math.floor(n / 60) % 60).padStart(2, "0")}m` : `${Math.floor(n / 60)}m ${String(n % 60).padStart(2, "0")}s`; };
+    const add = (a, r) => { for (const k of ["calls", "inbound", "outbound", "missed", "talked", "talk_s"]) a[k] += r[k]; a.longest_s = Math.max(a.longest_s, r.longest_s); return a; };
+    const zero = () => ({ calls: 0, inbound: 0, outbound: 0, missed: 0, talked: 0, talk_s: 0, longest_s: 0 });
+    let rep = null, pp = null, list = [], cols = COLS, seq = 0;
+    const show = () => {
+      try { sessionStorage.setItem("rf", JSON.stringify(f)); } catch { /* storage blocked */ }
+      const teams = f.by === "teams";
+      v.querySelectorAll("[data-by]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.by === f.by));
+      v.querySelectorAll("[data-dates]").forEach((x) => x.classList.toggle("hidden", f.period !== "pick")); $("[data-team]", v).classList.toggle("hidden", teams);
+      cols = COLS.filter(([k]) => k !== "team" || !teams).map(([k, l]) => (k === "name" && teams ? [k, "Team"] : [k, l]));
+      if (teams) {
+        const m = new Map(pp.teams.map((n) => [n, { name: n, id: "team:" + n, people: 0, ...zero() }])), none = { name: "No team yet", id: "", people: 0, ...zero() };
+        for (const r of rep.rows) { const t = r.team ? m.get(r.team) : none; add(t, r).people++; }
+        list = [...m.values()]; if (none.people) list.push(none);
+      } else list = rep.rows.filter((r) => !f.team || (f.team === "-" ? !r.team : r.team === f.team)).map((r) => ({ ...r, id: "line:" + r.ext }));
+      if (rep.rest && (teams || !f.team)) list.push({ name: "Not matched to anyone", last: true, id: "", ...rep.rest });
+      list.forEach((r) => (r.avg = r.talked ? r.talk_s / r.talked : 0));
+      const s = f.sort; list.sort((a, b) => (a.last ? 1 : 0) - (b.last ? 1 : 0) || (typeof (a[s] ?? "") === "string" ? String(a[s] ?? "").localeCompare(String(b[s] ?? "")) : a[s] - b[s]) * (f.up ? 1 : -1) || a.name.localeCompare(b.name));
+      const max = Math.max(1, ...list.map((r) => r.calls)), sum = list.reduce(add, zero()), txt = (r, k) => (k === "avg" || k === "longest_s" || k === "talk_s" ? (r[k] ? hms(r[k]) : "") : r[k].toLocaleString("en-IN"));
+      const quiet = teams ? 0 : list.filter((r) => !r.calls).length;
+      $("#rnote", v).textContent = `${teams ? "Click a team" : "Click a name"} to see its charts on the dashboard.${quiet ? ` ${quiet} ${quiet === 1 ? "person has" : "people have"} no calls in this period.` : ""}`;
+      $("#rtab", v).innerHTML = `<thead><tr>${cols.map(([k, l]) => `<th class="${k === "name" || k === "team" ? "" : "n"}" ${f.sort === k ? `aria-sort="${f.up ? "ascending" : "descending"}"` : ""}><button data-sort="${k}" aria-pressed="${f.sort === k}">${l}${f.sort === k ? (f.up ? " ↑" : " ↓") : ""}</button></th>`).join("")}</tr></thead>
+        <tbody>${list.map((r) => `<tr class="${r.calls ? "" : "z"}">${cols.map(([k]) => k === "name" ? `<td>${r.id ? `<button class="nm" data-id="${esc(r.id)}">${esc(r.name)}<small>${r.ext ? esc(r.ext) : `${r.people} ${r.people === 1 ? "person" : "people"}`}</small></button>` : `${esc(r.name)}${r.people ? ` <small class="muted">${r.people} people</small>` : ""}`}</td>` : k === "team" ? `<td>${r.team ? esc(r.team) : `<span class="muted">None</span>`}</td>` : `<td class="n">${txt(r, k)}${k === "calls" ? `<span class="bar cb"><i style="width:${(r.calls / max) * 100}%"></i></span>` : ""}</td>`).join("")}</tr>`).join("")}</tbody>
+        <tfoot><tr>${cols.map(([k]) => (k === "name" ? "<td>Total</td>" : k === "team" ? "<td></td>" : `<td class="n">${txt({ ...sum, avg: sum.talked ? sum.talk_s / sum.talked : 0 }, k)}${k === "calls" ? `<span class="cb"></span>` : ""}</td>`)).join("")}</tr></tfoot>`;
+    };
+    const load = async () => {
+      const my = ++seq;
+      try {
+        const [a, b] = await Promise.all([api("/api/report?" + periodParams(f)), api("/api/people")]);
+        if (my !== seq || tab !== "reports") return;
+        rep = a; pp = b;
+        const t = $('[data-r="team"]', v); t.innerHTML = `<option value="">All</option>${pp.teams.map((x) => `<option>${esc(x)}</option>`).join("")}<option value="-">No team yet</option>`; t.value = f.team; if (t.value !== f.team) { f.team = ""; t.value = ""; }
+        show();
+      } catch (e) { toast(e.message, true); }
+    };
+    v.querySelectorAll("[data-r]").forEach((el) => { const k = el.dataset.r; if (k !== "team") el.value = f[k]; el.onchange = () => { f[k] = el.value; if (k === "team") show(); else load(); }; });
+    v.querySelectorAll("[data-by]").forEach((b) => (b.onclick = () => { f.by = b.dataset.by; if (f.sort === "team") f.sort = "calls"; show(); }));
+    $("#rtab", v).onclick = (e) => {
+      const h = e.target.closest("[data-sort]"), n = e.target.closest("[data-id]");
+      if (h) { const k = h.dataset.sort; if (f.sort === k) f.up = !f.up; else { f.sort = k; f.up = k === "name" || k === "team"; } show(); $(`[data-sort="${k}"]`, v).focus(); }
+      else if (n) { setWho(n.dataset.id); goTab("home"); }
+    };
+    $("#rcsv", v).onclick = () => {
+      const cell = (x) => { let t = String(x ?? ""); if (/^[=+\-@\t]/.test(t)) t = "'" + t; return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }, clock = (n) => { n = Math.round(n || 0); return `${Math.floor(n / 3600)}:${String(Math.floor(n / 60) % 60).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`; };
+      const head = [...cols.map(([, l]) => l), ...(f.by === "people" ? ["Extension"] : ["People"])];
+      const rows = list.map((r) => [...cols.map(([k]) => (["avg", "longest_s", "talk_s"].includes(k) ? clock(r[k]) : r[k])), f.by === "people" ? r.ext : r.people]);
+      saveFile(new Blob(["\uFEFF" + [head, ...rows].map((x) => x.map(cell).join(",")).join("\r\n")], { type: "text/csv" }), `report-${f.by}-${new Date().toLocaleDateString("en-CA")}.csv`);
+    };
+    if (admin) $("#teams", v).onclick = () => teamsForm(pp, load);
     await load();
   },
 
@@ -1214,6 +1311,32 @@ function toast(msg, bad) {
   const d = document.createElement("div");
   d.textContent = msg; if (bad) d.style.cssText = "background:#5a2730;border-color:#ff6b6b88";
   $("#toast").appendChild(d); setTimeout(() => { d.style.transition = "opacity .3s"; d.style.opacity = "0"; setTimeout(() => d.remove(), 300); }, bad ? 5000 : 2500);
+}
+/** Tick people into teams. */
+function teamsForm(pp, done) {
+  const f = $("#dlgForm");
+  f.innerHTML = `<h2>Edit teams</h2>
+    <div class="row"><label>Team<select id="tm"><option value="">New team</option>${pp.teams.map((x) => `<option>${esc(x)}</option>`).join("")}</select></label><label>Name<input id="tn" maxlength="40" placeholder="Such as TN Telesales"></label></div>
+    <div class="row" style="align-items:center"><input type="search" id="tf" placeholder="Find a person" style="flex:1" aria-label="Find a person"><span class="muted" id="tc"></span></div>
+    <div class="pick-list" id="tl">${pp.people.map((p) => `<label data-n="${esc((p.name + " " + p.ext).toLowerCase())}"><input type="checkbox" value="${esc(p.ext)}">${esc(p.name)} <span class="muted">${esc(p.ext)}</span><small>${p.team ? esc(p.team) : ""}</small></label>`).join("")}</div>
+    <p class="muted" style="max-width:52ch;margin:0 0 12px">Each person is in one team. Ticking someone moves them here. A team lead can set leave and forwarding for the people in their own team.</p>
+    <p class="err" id="fe"></p><div class="row"><button class="btn primary" value="save">Save team</button><button class="btn" value="cancel" formnovalidate>Close</button></div>`;
+  const boxes = [...f.querySelectorAll("#tl input")], count = () => ($("#tc").textContent = `${boxes.filter((b) => b.checked).length} in this team`);
+  const pick = () => { const t = $("#tm").value; $("#tn").value = t; boxes.forEach((b, i) => (b.checked = !!t && pp.people[i].team === t)); const l = $("#tl"); boxes.map((b) => b.parentElement).sort((a, b) => b.firstChild.checked - a.firstChild.checked).forEach((x) => l.appendChild(x)); count(); };
+  $("#tm").value = pp.teams[0] || ""; pick();
+  $("#tm").onchange = pick; $("#tl").onchange = count;
+  $("#tf").oninput = (e) => { const q = e.target.value.trim().toLowerCase(); boxes.forEach((b) => b.parentElement.classList.toggle("hidden", !b.parentElement.dataset.n.includes(q))); };
+  $("#tf").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
+  f.onsubmit = async (e) => {
+    if (e.submitter?.value !== "save") return;
+    e.preventDefault();
+    const name = $("#tn").value.trim();
+    try {
+      await api("/api/teams", { method: "PUT", body: { name, was: $("#tm").value, exts: boxes.filter((b) => b.checked).map((b) => b.value) } });
+      toast(`Team ${name} saved`); $("#dlg").close(); done();
+    } catch (err) { $("#fe").textContent = err.message; }
+  };
+  if (!$("#dlg").open) $("#dlg").showModal();
 }
 function setupCode(who, inUse) {
   const f = $("#dlgForm");
