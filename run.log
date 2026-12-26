@@ -1,0 +1,18 @@
+code 501-233136
+Performing Streamed Install
+Success
+
+shot 1_register
+short number: ['KONDAAS', 'Dialer', 'Customers always see the company number. Your own number stays private.', 'Register this phone', 'Enter the number of the SIM in this phone. Customer calls will ring on it.', '90000', '501-233136', 'Enter your 10-digit mobile number.', 'Register', 'I have a username and password', 'Connection check']
+shot 2_confirm
+wrong code: ['KONDAAS', 'Dialer', 'Customers always see the company number. Your own number stays private.', 'Register this phone', 'Enter the number of the SIM in this phone. Customer calls will ring on it.', '9000011111', '501-000000', "That setup code isn't right, or it has expired. Check it, or ask IT for a new one", 'Register', 'I have a username and password', 'Connection check']
+shot 3_wrong
+right code: ["You're registered", 'Your company number is 080000 00501. Customers see this number, never your own.', 'CONTINUE']
+shot 4_done
+shot 5_home
+home: ['KONDAAS', '  Dialer', 'ANU · +91 80000 00501 · v3.4', '● Available', 'Enter number', '1', '2', 'ABC', '3', 'DEF', '4', 'GHI']
+db: [('ANU', 'enc1:mpK9f182x', 'app', '+918000000501')]
+reads back: ['+919000011111']
+after restart: ['KONDAAS', '  Dialer', 'ANU · +91 80000 00501 · v3.4', '● Available', 'Enter number', '1']
+shot 6_username
+username mode: ['KONDAAS', 'Dialer', 'Customers always see the company number. Your own number stays private.', 'Sign in', 'Use the username and password from IT.', 'Username', 'Password', 'Sign in', 'Use my mobile number and setup code', 'Connection check']

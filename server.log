@@ -1,0 +1,17 @@
+
+Staff mobile numbers are now stored encrypted. The key is in /tmp/sw/number-key.txt
+Keep a copy of that file somewhere safe, away from the database.
+
+Dialer switch v4.4 (staff register their own number)
+Tap-to-call: ON
+Settings: no .env found
+Data: /tmp/sw/data
+[7:03:01 AM] INFO Created admin account "admin"
+Admin sign-in: username "admin", password as set in ADMIN_PASSWORD (9 characters)
+
+Dashboard:  http://localhost:8080
+Android app server address:  http://10.0.128.233:8080
+
+[7:03:01 AM] WARN Vonage settings missing in .env; the switch is not running
+[7:04:28 AM] INFO 📱 ANU's phone came online (Wi-Fi, v3.4)
+[7:04:35 AM] INFO Rollout ext 501: moved to app_ready (seen by the switch)
