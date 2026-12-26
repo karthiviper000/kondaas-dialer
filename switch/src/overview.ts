@@ -1,3 +1,4 @@
+import "./history"; // adds calls.line
 import { networkInterfaces } from "node:os";
 import { config } from "./config";
 import { addLog, db, type Staff } from "./db";
@@ -64,12 +65,16 @@ export function overview() {
   const staff = db.query("SELECT * FROM staff WHERE active = 1").all() as Staff[];
   const name = new Map(staff.map((s) => [s.id, s.name]));
 
+  const t0 = new Date(since).getTime();
+  const load = Array.from({ length: 288 }, () => 0); // calls started in each 5 minutes of today
   const hourly = Array.from({ length: 24 }, (_, h) => ({ h, inbound: 0, outbound: 0, missed: 0 }));
   const shifts = Object.fromEntries(SHIFTS.map((s) => [s.key, { ...s, total: 0, answered: 0, missed: 0, switched: 0, talk_s: 0 }]));
   const perStaff = new Map<number, { id: number; name: string; switched: number; tap: number; talk_s: number }>();
   let answered = 0, missed = 0, inbound = 0, outbound = 0, switched = 0, talk = 0, talkN = 0;
   for (const c of calls) {
     const h = localHour(c.started_at);
+    const slot = Math.floor((new Date(c.started_at).getTime() - t0) / 300_000);
+    if (slot >= 0 && slot < 288) load[slot]!++;
     const sh = shifts[shiftOf(h)]!;
     sh.total++;
     if (c.direction === "inbound") { inbound++; hourly[h]!.inbound++; } else { outbound++; hourly[h]!.outbound++; }
@@ -116,14 +121,27 @@ export function overview() {
     .all();
 
   // Last 7 days, one row per office day (oldest first; the last one is today so far).
-  const t0 = new Date(since).getTime();
   const dayQ = db.query(`SELECT COUNT(*) total, COALESCE(SUM(direction = 'inbound'),0) inbound, COALESCE(SUM(direction = 'outbound'),0) outbound,
-    COALESCE(SUM(result = 'missed'),0) missed FROM calls WHERE started_at >= ? AND started_at < ?`);
+    COALESCE(SUM(result = 'missed'),0) missed, AVG(NULLIF(duration_s,0)) avg_s, COUNT(NULLIF(duration_s,0)) avg_n FROM calls WHERE started_at >= ? AND started_at < ?`);
   const daily = Array.from({ length: 7 }, (_, i) => {
     const from = t0 - (6 - i) * 86_400_000;
     const row = dayQ.get(new Date(from).toISOString(), new Date(from + 86_400_000).toISOString()) as any;
     return { day: new Date(from + 43_200_000).toISOString(), ...row };
   });
+
+  // Average call length per hour, today and yesterday (null = no finished calls in that hour).
+  const byHour = (from: number) => {
+    const out: (number | null)[] = Array.from({ length: 24 }, () => null);
+    const q = db.query("SELECT CAST((julianday(started_at) - julianday(?)) * 24 + 0.00001 AS INTEGER) h, AVG(duration_s) s FROM calls WHERE started_at >= ? AND started_at < ? AND duration_s > 0 GROUP BY h");
+    const a = new Date(from).toISOString();
+    for (const r of q.all(a, a, new Date(from + 86_400_000).toISOString()) as { h: number; s: number }[]) if (r.h >= 0 && r.h < 24) out[r.h] = r.s;
+    return out;
+  };
+  const lineName = new Map<string, string>();
+  for (const r of db.query("SELECT extension, name FROM rollout WHERE name IS NOT NULL").all() as { extension: string; name: string }[]) lineName.set(r.extension, r.name);
+  for (const s of staff) if (s.extension && s.role !== "admin" && !staff.some((o) => o.id < s.id && o.extension === s.extension && o.role !== "admin")) lineName.set(s.extension, s.name);
+  const agents = (db.query("SELECT line, COUNT(*) calls, AVG(duration_s) avg_s, SUM(duration_s) talk_s FROM calls WHERE started_at >= ? AND line IS NOT NULL AND duration_s > 0 GROUP BY line ORDER BY calls DESC, talk_s DESC LIMIT 5").all(since) as { line: string; calls: number; avg_s: number; talk_s: number }[])
+    .map((a) => ({ ...a, avg_s: Math.round(a.avg_s), name: lineName.get(a.line) ?? `Ext ${a.line}` }));
 
   const addresses = Object.values(networkInterfaces()).flat()
     .filter((n) => n && n.family === "IPv4" && !n.internal)
@@ -135,12 +153,13 @@ export function overview() {
     switching: { enabled: config.switching.enabled, running: engineState.running, lastPollAt: engineState.lastPollAt, lastError: engineState.lastError },
     kpi: { total: calls.length, inbound, outbound, answered, missed, switched, avg_talk_s: talkN ? Math.round(talk / talkN) : 0 },
     hourly,
+    load, slot_now: Math.floor((Date.now() - t0) / 300_000), aht_today: byHour(t0), aht_yesterday: byHour(t0 - 86_400_000), agents,
     hour_now: localHour(new Date().toISOString()),
     daily,
     shifts: Object.values(shifts),
     perStaff: [...perStaff.values()].sort((a, b) => b.switched + b.tap - (a.switched + a.tap)),
     phones,
-    live,
+    live: live.map((c) => ({ ...c, from_name: lineName.get(String(c.from)) ?? null })),
     events,
     cards: { on: (db.query("SELECT COUNT(*) n FROM rules WHERE enabled = 1").get() as any).n, total: (db.query("SELECT COUNT(*) n FROM rules").get() as any).n },
     rollout: db.query("SELECT stage, COUNT(*) n FROM rollout GROUP BY stage").all(),
