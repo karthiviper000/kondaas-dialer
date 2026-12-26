@@ -13,6 +13,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
+      - uses: oven-sh/setup-bun@v2
       - run: chmod +x gradlew && ./gradlew --no-daemon assembleDebug
       - name: Allow KVM
         run: |
@@ -28,7 +29,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: false
-          script: (python3 shots/server.py > /tmp/server.log 2>&1 &) ; sleep 2 ; python3 shots/run.py 2>&1 | tee /tmp/run.log
+          script: (mkdir -p /tmp/sw && cd /tmp/sw && SWITCH_DATA_DIR=/tmp/sw/data ADMIN_PASSWORD=test12345 bun $GITHUB_WORKSPACE/switch/src/main.ts > /tmp/server.log 2>&1 &) ; sleep 5 ; python3 shots/run.py 2>&1 | tee /tmp/run.log
       - name: Publish
         if: always()
         run: |
