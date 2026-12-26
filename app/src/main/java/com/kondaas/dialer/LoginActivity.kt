@@ -11,8 +11,13 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import kotlin.concurrent.thread
 
-/** Sign in once (needs the office network or internet); after that calling works offline. */
+/**
+ * First sign-in: the staff member types their own mobile number and the one-time setup code from IT.
+ * The switch links that number to the company (Vonage) number IT gave them. The phone then stays signed in.
+ * Username and password still work for people who have them.
+ */
 class LoginActivity : AppCompatActivity() {
+    private var byNumber = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,6 +33,9 @@ class LoginActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.signIn).apply { backgroundTintList = tint; if (Pal.dark) setTextColor(0xFF06262A.toInt()) }
         findViewById<Button>(R.id.offline).setTextColor(Pal.primary)
+        findViewById<Button>(R.id.other).setTextColor(Pal.primary)
+        findViewById<TextView>(R.id.title).setTextColor(Pal.ink)
+        findViewById<TextView>(R.id.intro).setTextColor(Pal.muted)
         findViewById<TextView>(R.id.error).setTextColor(Pal.muted)
         val store = Store(this)
         val server = findViewById<EditText>(R.id.server)
@@ -35,14 +43,37 @@ class LoginActivity : AppCompatActivity() {
         val password = findViewById<EditText>(R.id.password)
         val error = findViewById<TextView>(R.id.error)
         val button = findViewById<Button>(R.id.signIn)
+        byNumber = savedInstanceState?.getBoolean("byNumber") ?: true
+        fun mode() {
+            findViewById<TextView>(R.id.title).text = if (byNumber) "Register this phone" else "Sign in"
+            findViewById<TextView>(R.id.intro).text =
+                if (byNumber) "Enter the number of the SIM in this phone. Customer calls will ring on it." else "Use the username and password from IT."
+            username.hint = if (byNumber) "Your mobile number" else "Username"
+            username.inputType = if (byNumber) InputType.TYPE_CLASS_PHONE else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            password.hint = if (byNumber) "Setup code from IT, like 464-123456" else "Password"
+            password.inputType = if (byNumber) InputType.TYPE_CLASS_PHONE else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            button.text = if (byNumber) "Register" else "Sign in"
+            findViewById<Button>(R.id.other).text = if (byNumber) "I have a username and password" else "Use my mobile number and setup code"
+        }
+        mode()
+        findViewById<Button>(R.id.other).setOnClickListener {
+            byNumber = !byNumber
+            username.setText(""); password.setText(""); error.text = ""
+            mode(); username.requestFocus()
+        }
+        password.setOnEditorActionListener { _, _, _ -> button.performClick(); true }
         server.setText(store.server.ifEmpty { Net.KNOWN_SWITCHES.first() })
         // Find the office switch by itself (built-in addresses), so staff don't have to type it.
         error.text = "Looking for the office switch… (searches the Wi-Fi network if needed, a few seconds)"
         thread {
             val found = Net.findServer(this, Net.candidates(store.server))
             runOnUiThread {
-                if (found != null) { server.setText(found); error.text = "Office switch found: $found" }
-                else error.text = "Office switch not found on this Wi-Fi (searched the whole network). Check the PC is on and the firewall allows it, or type its address."
+                if (isFinishing) return@runOnUiThread
+                if (found != null) { server.setText(found); server.visibility = android.view.View.GONE; error.text = "Connected to the office switch." }
+                else {
+                    server.visibility = android.view.View.VISIBLE
+                    error.text = "Can't find the office switch. Join the office Wi-Fi and open the app again, or type the switch address above."
+                }
             }
         }
 
@@ -67,21 +98,46 @@ class LoginActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             store.server = url.trimEnd('/')
-            button.isEnabled = false
-            error.text = ""
-            thread {
-                try {
-                    val json = Api(store).login(username.text.toString().trim(), password.text.toString())
-                    store.saveSession(json)
-                    runOnUiThread {
-                        startActivity(Intent(this, MainActivity::class.java))
-                        finish()
-                    }
-                } catch (e: Exception) {
-                    runOnUiThread {
-                        error.text = (e.message ?: "Could not reach the switch") + "\n(${e.javaClass.simpleName}) Tap Connection check for details."
-                        button.isEnabled = true
-                    }
+            val first = username.text.toString().trim()
+            val second = password.text.toString()
+            if (!byNumber) { send(store, button, error) { Api(store).login(first, second) }; return@setOnClickListener }
+            val mobile = Phone.last10(first)
+            if (mobile.length != 10 || mobile[0] !in '6'..'9') { error.text = "Enter your 10-digit mobile number."; username.requestFocus(); return@setOnClickListener }
+            if (second.count { it.isDigit() } < 8) { error.text = "Enter the full setup code from IT, like 464-123456."; password.requestFocus(); return@setOnClickListener }
+            // A wrong digit here would send customers to a stranger, so ask once more.
+            AlertDialog.Builder(this).setTitle("${mobile.take(5)} ${mobile.drop(5)}")
+                .setMessage("Is this the number of the SIM in this phone? Customer calls will ring on it.")
+                .setPositiveButton("Yes, register") { _, _ -> send(store, button, error) { Api(store).register(mobile, second) } }
+                .setNegativeButton("Change it") { _, _ -> username.requestFocus() }
+                .show()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("byNumber", byNumber)
+    }
+
+    private fun send(store: Store, button: Button, error: TextView, call: () -> org.json.JSONObject) {
+        button.isEnabled = false
+        error.text = "Please wait…"
+        thread {
+            try {
+                val json = call()
+                store.saveSession(json)
+                runOnUiThread {
+                    val go = { startActivity(Intent(this, MainActivity::class.java)); finish() }
+                    val u = json.getJSONObject("user")
+                    val company = Phone.last10(if (u.isNull("vonage_number")) "" else u.optString("vonage_number"))
+                    if (!byNumber || company.isEmpty() || isFinishing) go()
+                    else AlertDialog.Builder(this).setTitle("You're registered")
+                        .setMessage("Your company number is 0${company.take(5)} ${company.drop(5)}. Customers see this number, never your own.")
+                        .setPositiveButton("Continue") { _, _ -> go() }.setCancelable(false).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    error.text = if (e is ApiException) e.message else "Couldn't reach the office switch. Check the Wi-Fi, or tap Connection check.\n(${e.javaClass.simpleName})"
+                    button.isEnabled = true
                 }
             }
         }

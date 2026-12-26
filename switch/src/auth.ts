@@ -23,6 +23,11 @@ export function sessionUser(req: Request): (Staff & { kind: Kind }) | null {
   const row = db
     .query("SELECT s.*, x.kind FROM sessions x JOIN staff s ON s.id = x.staff_id WHERE x.token = ? AND x.expires_at > ? AND s.active = 1")
     .get(token, new Date().toISOString()) as (Staff & { kind: Kind }) | null;
+  // A phone in use stays signed in: push the end date out, at most once a month.
+  if (row?.kind === "app") {
+    const now = Date.now();
+    db.query("UPDATE sessions SET expires_at = ? WHERE token = ? AND expires_at < ?").run(new Date(now + DAYS.app * 86_400_000).toISOString(), token, new Date(now + (DAYS.app - 30) * 86_400_000).toISOString());
+  }
   return row;
 }
 

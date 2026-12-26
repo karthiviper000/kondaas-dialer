@@ -27,6 +27,8 @@ jobs:
           mkdir -p /tmp/out
           cp build.log /tmp/out/build.log || true
           cp app/build/outputs/apk/debug/app-debug.apk /tmp/out/KondaasDialer.apk || true
+          # The final APK is signed outside GitHub with a fixed key, so updates install over the old app.
+          cp "$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)lib/apksigner.jar" /tmp/out/ || true
           echo "${{ steps.build.outcome }} ${{ github.sha }} $(date -u +%FT%TZ)" > /tmp/out/STATUS
           cd /tmp/out
           git init -q -b build-output

@@ -1,13 +1,17 @@
 /** HTTP API for the dashboard and the Android app, plus the dashboard page itself. */
 import dashboardHtml from "../public/index.html" with { type: "text" };
 import { createSession, dropSession, hashPassword, publicStaff, sessionUser, verifyPassword } from "./auth";
+import { CodeError, makeCode, noteFail, registerMobile, tooMany } from "./appcode";
 import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
 import { addLog, db, nowIso, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
 import { ensureRuleForStaff, ruleMembers, setMembers } from "./routing";
 import { notePresence, overview } from "./overview";
+import { forwardingView, removeNoAnswer, setNoAnswer, startForward, stopForward } from "./forwarding";
 import { chooseFolder, connect, disconnect, pushToWorkDrive, retryFailed, saveOptions, wdStatus } from "./workdrive";
 import { didText, last10, mask, sameNumber, toE164 } from "./phone";
+import { history, historyCsv, lineChoices, recordingFor } from "./history";
+import { seal } from "./secret";
 import { missedNotReturned, syncState } from "./sync";
 import { vonage, VonageError } from "./vonage";
 
@@ -79,12 +83,28 @@ function customersForApp() {
 route("POST", "/api/login", null, async (req) => {
   const b = await body(req);
   const kind = b.kind === "app" ? "app" : "dashboard";
+  const ip = clientIp(req) ?? "?";
+  if (tooMany(ip)) return fail(429, "Too many wrong tries. Wait 10 minutes and try again");
+  // First sign-in on a phone: own mobile number + the setup code from IT.
+  if (kind === "app" && b.mobile != null) {
+    try {
+      const p = registerMobile(String(b.mobile), String(b.code ?? ""));
+      const token = createSession(p.id, "app");
+      addLog("audit", "app sign-in", null, p.username);
+      return json({ token, user: publicStaff(p), config: appConfig(), customers: customersForApp() });
+    } catch (e) {
+      if (!(e instanceof CodeError)) throw e;
+      noteFail(ip);
+      return fail(e.status, e.message);
+    }
+  }
   const s = db.query("SELECT * FROM staff WHERE username = ? AND active = 1").get(String(b.username ?? "").trim().toLowerCase()) as Staff | null;
   if (!s || !(await verifyPassword(String(b.password ?? ""), s.password_hash))) {
+    noteFail(ip);
     addLog("audit", `Failed ${kind} sign-in for ${b.username}`);
     return fail(401, "Wrong username or password");
   }
-  if (kind === "dashboard" && s.role === "staff") return fail(403, "Staff sign in with the Android app");
+  if (kind === "dashboard" && s.role === "staff" && !s.own_history) return fail(403, "Your web page isn't switched on. Use the phone app, or ask your admin to turn on \"My calls\" for you.");
   const token = createSession(s.id, kind);
   addLog("audit", `${kind} sign-in`, null, s.username);
   return json({ token, user: publicStaff(s), ...(kind === "app" ? { config: appConfig(), customers: customersForApp() } : {}) });
@@ -134,24 +154,29 @@ route("GET", "/api/live", LEADS, () => json({ calls: engineState.liveCalls, swit
 
 // ---------- staff ----------
 route("GET", "/api/staff", LEADS, () => json((db.query("SELECT * FROM staff ORDER BY name").all() as Staff[]).map(publicStaff)));
+route("POST", "/api/app-code", ADMIN, async (req, _p, u) => {
+  try { return json(await makeCode(await body(req), u!.username)); }
+  catch (e) { if (e instanceof CodeError) return fail(e.status, e.message); throw e; }
+});
 route("POST", "/api/staff", ADMIN, async (req, _p, u) => {
   const b = await body(req);
-  if (!b.name || !b.username || !b.password) return fail(400, "Name, username and password are required");
+  if (!b.name || !b.username) return fail(400, "Name and username are required");
   const mobile = b.mobile ? toE164(b.mobile) : null;
   if (b.mobile && !mobile) return fail(400, "Mobile number is not valid");
   try {
     const r = db
-      .query("INSERT INTO staff(name, username, password_hash, role, team, extension, vonage_number, mobile, status) VALUES (?,?,?,?,?,?,?,?,?)")
+      .query("INSERT INTO staff(name, username, password_hash, role, team, extension, vonage_number, mobile, status, own_history) VALUES (?,?,?,?,?,?,?,?,?,?)")
       .run(
         b.name,
         String(b.username).trim().toLowerCase(),
-        await hashPassword(String(b.password)),
+        await hashPassword(String(b.password || crypto.randomUUID() + crypto.randomUUID())), // no password: they use a setup code
         ["admin", "lead", "staff"].includes(b.role) ? b.role : "staff",
         b.team || null,
         b.extension || null,
         b.vonage_number ? toE164(b.vonage_number) : null,
-        mobile,
+        seal(mobile),
         "available",
+        Number(b.own_history) ? 1 : 0,
       );
     addLog("audit", `Created staff ${b.username}`, null, u!.username);
     ensureRuleForStaff(Number(r.lastInsertRowid), u!.username);
@@ -169,11 +194,12 @@ route("PUT", "/api/staff/:id", LEADS, async (req, p, u) => {
     return fail(403, "Leads can only change status for their own team");
   }
   const fields: Record<string, unknown> = {};
-  for (const k of ["name", "role", "team", "extension", "status", "leave_until", "active"]) if (k in b) fields[k] = b[k] === "" ? null : b[k];
+  for (const k of ["name", "role", "team", "extension", "status", "leave_until", "active", "own_history"]) if (k in b) fields[k] = b[k] === "" ? null : b[k];
+  if ("own_history" in fields) fields.own_history = Number(b.own_history) ? 1 : 0;
   if ("mobile" in b) {
     const m = b.mobile ? toE164(b.mobile) : null;
     if (b.mobile && !m) return fail(400, "Mobile number is not valid");
-    fields.mobile = m;
+    if (m !== s.mobile) { fields.mobile = seal(m); fields.mobile_from = null; fields.mobile_ok_at = null; }
   }
   if ("vonage_number" in b) fields.vonage_number = b.vonage_number ? toE164(b.vonage_number) : null;
   if (b.password) fields.password_hash = await hashPassword(String(b.password));
@@ -265,21 +291,23 @@ route("GET", "/api/calls", ANY, (req, _p, u) => {
   );
 });
 route("GET", "/api/missed", LEADS, () => json(missedNotReturned()));
-route("GET", "/api/recordings", LEADS, (req) => {
-  const q = new URL(req.url).searchParams.get("q")?.replace(/\D/g, "") ?? "";
-  return json(
-    db
-      .query(
-        `SELECT r.*, s.name staff_name FROM recordings r LEFT JOIN calls c ON c.vonage_call_id = r.vonage_call_id LEFT JOIN staff s ON s.id = c.staff_id
-         ${q ? "WHERE r.caller LIKE ? OR r.dialled LIKE ?" : ""} ORDER BY r.started_at DESC LIMIT 500`,
-      )
-      .all(...(q ? [`%${q}%`, `%${q}%`] : [])),
-  );
+// One list for calls and recordings. Staff with "My calls" switched on get only their own.
+route("GET", "/api/history", ANY, (req, _p, u) => {
+  const q = new URL(req.url).searchParams;
+  const offset = Math.max(0, Number(q.get("offset")) || 0);
+  return json({ ...history(u!, q, 100, offset), ...(offset === 0 && u!.role !== "staff" ? { lines: lineChoices() } : {}) });
 });
-route("GET", "/api/recordings/:id/audio", LEADS, async (req, p, u) => {
-  addLog("audit", `Played recording ${p.id}`, null, u!.username);
-  const res = await vonage.recordingAudio(p.id!);
-  return new Response(res.body, { headers: { "Content-Type": res.headers.get("content-type") ?? "audio/mpeg", "Cache-Control": "no-store" } });
+route("GET", "/api/history/export", ANY, (req, _p, u) => {
+  addLog("audit", "Downloaded the call list", null, u!.username);
+  return new Response(historyCsv(u!, new URL(req.url).searchParams), { headers: { "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store" } });
+});
+route("GET", "/api/history/audio/:id", ANY, async (req, p, u) => {
+  const rec = recordingFor(u!, p.id!);
+  if (!rec) return fail(404, "Not one of your recordings");
+  const download = new URL(req.url).searchParams.has("download");
+  const res = await vonage.recordingAudio(rec.id);
+  addLog("audit", `${download ? "Downloaded" : "Played"} recording ${rec.file}`, { id: rec.id }, u!.username);
+  return new Response(res.body, { headers: { "Content-Type": res.headers.get("content-type") ?? "audio/mpeg", "X-File-Name": encodeURIComponent(rec.file), "Cache-Control": "no-store" } });
 });
 route("GET", "/api/log", ADMIN, (req) => {
   const level = new URL(req.url).searchParams.get("level");
@@ -341,6 +369,16 @@ route("PUT", "/api/routing/:id", ADMIN, async (req, p, u) => {
   addLog("audit", `Incoming calls ext ${r.match_number}: ${said.join(", ") || "no change"}`, null, u!.username);
   return json({ ok: true });
 });
+
+// ---------- forwarding: leave cover and "if X doesn't answer, call Y" (admins; leads for their own team) ----------
+const fwd = (u: Staff, f: () => void) => {
+  try { f(); return json(forwardingView(u)); } catch (e) { return fail(400, String(e instanceof Error ? e.message : e)); }
+};
+route("GET", "/api/forwarding", LEADS, (_r, _p, u) => json(forwardingView(u!)));
+route("POST", "/api/forwarding/leave", LEADS, async (req, _p, u) => { const b = await body(req); return fwd(u!, () => startForward(u!, b as any)); });
+route("DELETE", "/api/forwarding/leave/:id", LEADS, (_r, p, u) => fwd(u!, () => stopForward(u!, Number(p.id))));
+route("PUT", "/api/forwarding/noanswer", LEADS, async (req, _p, u) => { const b = await body(req); return fwd(u!, () => setNoAnswer(u!, b as any)); });
+route("DELETE", "/api/forwarding/noanswer/:id", LEADS, (_r, p, u) => fwd(u!, () => removeNoAnswer(u!, Number(p.id))));
 
 // ---------- rollout: switching numbers over one by one ----------
 const STAGES = ["not_started", "sim_added", "app_ready", "outbound_ok", "inbound_ok", "live", "paused"] as const;
@@ -488,7 +526,7 @@ route("PUT", "/api/rollout/:ext", ADMIN, async (req, p, u) => {
     try {
       if (existing) {
         const f: Record<string, unknown> = { extension: r.extension, vonage_number: r.number, name: r.name || existing.name, active: 1 };
-        if (sim !== undefined) f.mobile = sim;
+        if (sim !== undefined && sim !== existing.mobile) { f.mobile = seal(sim); f.mobile_from = null; f.mobile_ok_at = null; }
         if (b.password) f.password_hash = await hashPassword(String(b.password));
         db.query(`UPDATE staff SET ${Object.keys(f).map((k) => `${k} = ?`).join(", ")} WHERE id = ?`).run(...(Object.values(f) as any[]), existing.id);
         if (b.password) db.query("DELETE FROM sessions WHERE staff_id = ?").run(existing.id);
@@ -498,7 +536,7 @@ route("PUT", "/api/rollout/:ext", ADMIN, async (req, p, u) => {
         newPassword = b.password ? String(b.password) : String(Math.floor(100000 + Math.random() * 900000));
         const ins = db
           .query("INSERT INTO staff(name, username, password_hash, role, extension, vonage_number, mobile, status) VALUES (?,?,?,?,?,?,?,?)")
-          .run(r.name || `Extension ${r.extension}`, username, await hashPassword(newPassword), "staff", r.extension, r.number, sim, "available");
+          .run(r.name || `Extension ${r.extension}`, username, await hashPassword(newPassword), "staff", r.extension, r.number, seal(sim), "available");
         staffId = Number(ins.lastInsertRowid);
         db.query("UPDATE rollout SET staff_id = ? WHERE extension = ?").run(staffId, r.extension);
         if (r.stage === "not_started") b.stage = b.stage ?? "sim_added";
@@ -536,6 +574,9 @@ route("DELETE", "/api/rollout/:ext", ADMIN, (req, p, u) => {
     db.query("DELETE FROM sessions WHERE staff_id = ?").run(r.staff_id);
     db.query("UPDATE calls SET staff_id = NULL WHERE staff_id = ?").run(r.staff_id);
     db.query("UPDATE rules SET owner_staff_id = NULL WHERE owner_staff_id = ?").run(r.staff_id);
+    db.query("UPDATE customers SET last_staff_id = NULL WHERE last_staff_id = ?").run(r.staff_id);
+    db.query("DELETE FROM forwards WHERE staff_id = ?1 OR target = 's:' || ?1").run(r.staff_id);
+    db.query("DELETE FROM no_answer WHERE staff_id = ?1 OR target = 's:' || ?1").run(r.staff_id);
     db.query("DELETE FROM staff WHERE id = ?").run(r.staff_id);
     addLog("audit", `Rollout ext ${r.extension}: removed staff sign-in ${s?.username ?? r.staff_id}`, null, u!.username);
   }
@@ -688,6 +729,11 @@ export async function handle(req: Request): Promise<Response> {
       if (!r.roles.includes(user.role)) return fail(403, "Not allowed for your role");
       if (user.kind === "app" && !url.pathname.startsWith("/api/app/") && !["/api/me", "/api/logout", "/api/calls"].includes(url.pathname)) {
         return fail(403, "Not available in the app");
+      }
+      // Staff on the web only get their own calls page, and only while it is switched on for them.
+      if (user.kind === "dashboard" && user.role === "staff") {
+        if (!user.own_history) return fail(401, "Your web page was switched off");
+        if (!url.pathname.startsWith("/api/history") && !["/api/me", "/api/logout"].includes(url.pathname)) return fail(403, "Not available on your page");
       }
       if (user.kind === "app") {
         try { notePresence(user, req, req.headers.get("x-forwarded-for") ?? clientIp(req)); } catch { /* never block a call over this */ }
