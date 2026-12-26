@@ -7,7 +7,7 @@
  */
 import { config } from "./config";
 import { addLog, db } from "./db";
-import { mask, toE164 } from "./phone";
+import { last10, mask, toE164 } from "./phone";
 import { vonage } from "./vonage";
 
 db.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)");
@@ -150,7 +150,7 @@ export function wdStatus() {
     ...s,
     uploadedToday: q("SELECT COUNT(*) n FROM recordings WHERE workdrive_id IS NOT NULL AND started_at >= date('now')"),
     uploadedTotal: q("SELECT COUNT(*) n FROM recordings WHERE workdrive_id IS NOT NULL"),
-    pending: q(`SELECT COUNT(*) n FROM recordings WHERE workdrive_id IS NULL AND wd_attempts < 5 AND started_at >= ? ${s.scope === "team" ? TEAM_FILTER : ""}`, since),
+    pending: q(`SELECT COUNT(*) n FROM recordings WHERE workdrive_id IS NULL AND wd_attempts < 5 AND started_at >= ? ${s.scope === "team" ? TEAM_FILTER : ""}`, since, ...(s.scope === "team" ? [teamMobiles()] : [])),
     failed: q("SELECT COUNT(*) n FROM recordings WHERE workdrive_id IS NULL AND wd_attempts >= 5"),
     lastError: (db.query("SELECT wd_error FROM recordings WHERE wd_error IS NOT NULL ORDER BY started_at DESC LIMIT 1").get() as any)?.wd_error ?? null,
     lastRun,
@@ -162,7 +162,9 @@ export function wdStatus() {
 const TEAM_FILTER = `AND (extension IN (SELECT extension FROM staff WHERE extension IS NOT NULL AND active = 1)
   OR caller IN (SELECT extension FROM staff WHERE extension IS NOT NULL AND active = 1)
   OR substr(replace(dialled,'+',''), -10) IN (SELECT substr(replace(vonage_number,'+',''), -10) FROM staff WHERE vonage_number IS NOT NULL AND active = 1)
-  OR substr(replace(caller,'+',''), -10) IN (SELECT substr(replace(mobile,'+',''), -10) FROM staff WHERE mobile IS NOT NULL AND active = 1))`;
+  OR substr(replace(caller,'+',''), -10) IN (SELECT value FROM json_each(?)))`;
+/** The staff mobiles for TEAM_FILTER's one placeholder (they are encrypted in the table). */
+const teamMobiles = () => JSON.stringify((db.query("SELECT mobile FROM staff WHERE mobile IS NOT NULL AND active = 1").all() as { mobile: string | null }[]).filter((s) => s.mobile).map((s) => last10(s.mobile)));
 
 const dayFolders = new Map<string, string>();
 let lastRun: string | null = null;
@@ -205,7 +207,7 @@ export async function pushToWorkDrive() {
   try {
     const rows = db
       .query(`SELECT * FROM recordings WHERE workdrive_id IS NULL AND wd_attempts < 5 AND started_at >= ? ${s.scope === "team" ? TEAM_FILTER : ""} ORDER BY started_at LIMIT 100`)
-      .all(s.since ?? new Date().toISOString()) as any[];
+      .all(s.since ?? new Date().toISOString(), ...(s.scope === "team" ? [teamMobiles()] : [])) as any[];
     for (const r of rows) {
       try {
         const out = r.direction === "outbound";

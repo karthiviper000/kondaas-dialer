@@ -7,7 +7,7 @@
     <string name="will_ring">Your phone will ring in a few seconds. Answer it: the customer is then called from %1$s.</string>
     <string name="call_failed">Could not place the call</string>
     <string name="status_offline">Couldn\'t reach the switch. Status not changed.</string>
-    <string name="sign_out_confirm">Sign out of the dialer on this phone?</string>
+    <string name="sign_out_confirm">Sign out of this phone? To sign in again you need a new setup code from IT, or your username and password.</string>
     <string name="offline_title">Set up without internet</string>
     <string name="mode_none">No dial-through number set yet. Menu → Office numbers, or ask your admin.</string>
     <string name="offline_message">Enter the office dial-through number your admin gave you. Calls then use only the phone network. Your admin must register this phone\'s SIM number for dial-through.</string>

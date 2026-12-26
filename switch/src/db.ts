@@ -3,10 +3,24 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { config } from "./config";
+import { isSealed, keyFile, keyIsNew, open, seal } from "./secret";
 
 mkdirSync(config.dataDir, { recursive: true });
 export const db = new Database(path.join(config.dataDir, "switch.db"), { create: true });
-db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;");
+
+// Staff mobile numbers are stored encrypted. Everything read from the staff table comes back readable here,
+// so the rest of the switch works with normal numbers. Writing must go through seal().
+const rawQuery = db.query.bind(db) as (sql: string) => any;
+const clear = (row: any) => {
+  if (row) for (const k in row) if (isSealed(row[k])) row[k] = open(row[k]);
+  return row;
+};
+(db as any).query = (sql: string) => {
+  const q = rawQuery(sql);
+  if (!/\bstaff\b/i.test(sql)) return q;
+  return { get: (...a: any[]) => clear(q.get(...a)), all: (...a: any[]) => q.all(...a).map(clear), run: (...a: any[]) => q.run(...a) };
+};
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS staff (
@@ -124,6 +138,26 @@ export function addLog(level: string, message: string, detail?: unknown, actor?:
   if (level !== "audit") console.log(`[${new Date().toLocaleTimeString()}] ${level.toUpperCase()} ${message}`);
 }
 
+/** Encrypt numbers saved by earlier versions, and clear the readable copies out of the file. */
+function sealOldNumbers() {
+  const rows = rawQuery("SELECT id, name, mobile FROM staff WHERE mobile IS NOT NULL").all() as { id: number; name: string; mobile: string }[];
+  const lost = rows.filter((r) => open(r.mobile) === null);
+  if (lost.length) addLog("error", `${lost.length} staff mobile number(s) can't be read${keyIsNew ? `: ${keyFile} was missing and a new key was made. Put the old file back` : ` with ${keyFile}`}, or have them register again: ${lost.map((r) => r.name).join(", ")}`);
+  const plain = rows.filter((r) => !isSealed(r.mobile));
+  if (!plain.length) return;
+  const up = rawQuery("UPDATE staff SET mobile = ? WHERE id = ?");
+  db.transaction(() => plain.forEach((r) => up.run(seal(r.mobile), r.id)))();
+  db.exec("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+  addLog("audit", `Encrypted ${plain.length} staff mobile number(s) in the database`);
+}
+/** For going back to a version older than 4.4: dialer-switch.exe --unlock-numbers */
+export function unlockNumbers(): number {
+  const rows = (rawQuery("SELECT id, mobile FROM staff WHERE mobile IS NOT NULL").all() as { id: number; mobile: string }[]).filter((r) => isSealed(r.mobile) && open(r.mobile));
+  for (const r of rows) rawQuery("UPDATE staff SET mobile = ? WHERE id = ?").run(open(r.mobile), r.id);
+  return rows.length;
+}
+if (!process.argv.includes("--unlock-numbers")) sealOldNumbers();
+
 export type Staff = {
   id: number;
   name: string;
@@ -137,6 +171,8 @@ export type Staff = {
   status: "available" | "busy" | "on_leave" | "offline";
   leave_until: string | null;
   active: number;
+  mobile_from?: string | null;
+  mobile_ok_at?: string | null;
   own_history?: number; // may open "My calls" on the web
 };
 

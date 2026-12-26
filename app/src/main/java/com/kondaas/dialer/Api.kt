@@ -16,6 +16,7 @@ object Net {
      * switch prints them; only the one on the office network will answer, the app finds it by itself.
      */
     val KNOWN_SWITCHES = listOf(
+        "http://192.168.3.51:8080",
         "http://192.168.3.11:8080",
         "http://192.168.201.1:8080",
         "http://192.168.211.1:8080",
@@ -190,6 +191,10 @@ class Api(private val store: Store) {
 
     fun login(username: String, password: String): JSONObject =
         request("POST", "/api/login", JSONObject().put("username", username).put("password", password).put("kind", "app"))
+
+    /** First sign-in on this phone: own mobile number + one-time setup code from IT. */
+    fun register(mobile: String, code: String): JSONObject =
+        request("POST", "/api/login", JSONObject().put("mobile", mobile).put("code", code).put("kind", "app"))
 
     fun bootstrap(): JSONObject = request("GET", "/api/app/bootstrap")
 

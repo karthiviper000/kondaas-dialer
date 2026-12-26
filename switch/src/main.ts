@@ -2,13 +2,20 @@
 import { networkInterfaces } from "node:os";
 import { hashPassword, verifyPassword } from "./auth";
 import { config, envFile } from "./config";
-import { addLog, db } from "./db";
+import { addLog, db, unlockNumbers } from "./db";
+import { keyFile, keyIsNew } from "./secret";
 import { startEngine } from "./engine";
 import { syncRouting } from "./routing";
 import { handle, setIpResolver } from "./server";
 import { startSync } from "./sync";
 
-console.log(`Dialer switch v4.3 (violet theme)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
+if (process.argv.includes("--unlock-numbers")) {
+  console.log(`${unlockNumbers()} staff mobile number(s) are readable again. Now start the older version.`);
+  process.exit(0);
+}
+if (keyIsNew) console.log(`\nStaff mobile numbers are now stored encrypted. The key is in ${keyFile}\nKeep a copy of that file somewhere safe, away from the database.\n`);
+
+console.log(`Dialer switch v4.4 (staff register their own number)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
 
 // The admin account always uses ADMIN_USERNAME / ADMIN_PASSWORD from .env (change them there and restart).
 const adminName = config.adminUsername.toLowerCase();

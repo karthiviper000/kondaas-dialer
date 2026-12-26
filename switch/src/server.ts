@@ -1,6 +1,7 @@
 /** HTTP API for the dashboard and the Android app, plus the dashboard page itself. */
 import dashboardHtml from "../public/index.html" with { type: "text" };
 import { createSession, dropSession, hashPassword, publicStaff, sessionUser, verifyPassword } from "./auth";
+import { CodeError, makeCode, noteFail, registerMobile, tooMany } from "./appcode";
 import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
 import { addLog, db, nowIso, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
@@ -10,6 +11,7 @@ import { forwardingView, removeNoAnswer, setNoAnswer, startForward, stopForward 
 import { chooseFolder, connect, disconnect, pushToWorkDrive, retryFailed, saveOptions, wdStatus } from "./workdrive";
 import { didText, last10, mask, sameNumber, toE164 } from "./phone";
 import { history, historyCsv, lineChoices, recordingFor } from "./history";
+import { seal } from "./secret";
 import { missedNotReturned, syncState } from "./sync";
 import { vonage, VonageError } from "./vonage";
 
@@ -81,8 +83,24 @@ function customersForApp() {
 route("POST", "/api/login", null, async (req) => {
   const b = await body(req);
   const kind = b.kind === "app" ? "app" : "dashboard";
+  const ip = clientIp(req) ?? "?";
+  if (tooMany(ip)) return fail(429, "Too many wrong tries. Wait 10 minutes and try again");
+  // First sign-in on a phone: own mobile number + the setup code from IT.
+  if (kind === "app" && b.mobile != null) {
+    try {
+      const p = registerMobile(String(b.mobile), String(b.code ?? ""));
+      const token = createSession(p.id, "app");
+      addLog("audit", "app sign-in", null, p.username);
+      return json({ token, user: publicStaff(p), config: appConfig(), customers: customersForApp() });
+    } catch (e) {
+      if (!(e instanceof CodeError)) throw e;
+      noteFail(ip);
+      return fail(e.status, e.message);
+    }
+  }
   const s = db.query("SELECT * FROM staff WHERE username = ? AND active = 1").get(String(b.username ?? "").trim().toLowerCase()) as Staff | null;
   if (!s || !(await verifyPassword(String(b.password ?? ""), s.password_hash))) {
+    noteFail(ip);
     addLog("audit", `Failed ${kind} sign-in for ${b.username}`);
     return fail(401, "Wrong username or password");
   }
@@ -136,9 +154,13 @@ route("GET", "/api/live", LEADS, () => json({ calls: engineState.liveCalls, swit
 
 // ---------- staff ----------
 route("GET", "/api/staff", LEADS, () => json((db.query("SELECT * FROM staff ORDER BY name").all() as Staff[]).map(publicStaff)));
+route("POST", "/api/app-code", ADMIN, async (req, _p, u) => {
+  try { return json(await makeCode(await body(req), u!.username)); }
+  catch (e) { if (e instanceof CodeError) return fail(e.status, e.message); throw e; }
+});
 route("POST", "/api/staff", ADMIN, async (req, _p, u) => {
   const b = await body(req);
-  if (!b.name || !b.username || !b.password) return fail(400, "Name, username and password are required");
+  if (!b.name || !b.username) return fail(400, "Name and username are required");
   const mobile = b.mobile ? toE164(b.mobile) : null;
   if (b.mobile && !mobile) return fail(400, "Mobile number is not valid");
   try {
@@ -147,12 +169,12 @@ route("POST", "/api/staff", ADMIN, async (req, _p, u) => {
       .run(
         b.name,
         String(b.username).trim().toLowerCase(),
-        await hashPassword(String(b.password)),
+        await hashPassword(String(b.password || crypto.randomUUID() + crypto.randomUUID())), // no password: they use a setup code
         ["admin", "lead", "staff"].includes(b.role) ? b.role : "staff",
         b.team || null,
         b.extension || null,
         b.vonage_number ? toE164(b.vonage_number) : null,
-        mobile,
+        seal(mobile),
         "available",
         Number(b.own_history) ? 1 : 0,
       );
@@ -177,7 +199,7 @@ route("PUT", "/api/staff/:id", LEADS, async (req, p, u) => {
   if ("mobile" in b) {
     const m = b.mobile ? toE164(b.mobile) : null;
     if (b.mobile && !m) return fail(400, "Mobile number is not valid");
-    fields.mobile = m;
+    if (m !== s.mobile) { fields.mobile = seal(m); fields.mobile_from = null; fields.mobile_ok_at = null; }
   }
   if ("vonage_number" in b) fields.vonage_number = b.vonage_number ? toE164(b.vonage_number) : null;
   if (b.password) fields.password_hash = await hashPassword(String(b.password));
@@ -504,7 +526,7 @@ route("PUT", "/api/rollout/:ext", ADMIN, async (req, p, u) => {
     try {
       if (existing) {
         const f: Record<string, unknown> = { extension: r.extension, vonage_number: r.number, name: r.name || existing.name, active: 1 };
-        if (sim !== undefined) f.mobile = sim;
+        if (sim !== undefined && sim !== existing.mobile) { f.mobile = seal(sim); f.mobile_from = null; f.mobile_ok_at = null; }
         if (b.password) f.password_hash = await hashPassword(String(b.password));
         db.query(`UPDATE staff SET ${Object.keys(f).map((k) => `${k} = ?`).join(", ")} WHERE id = ?`).run(...(Object.values(f) as any[]), existing.id);
         if (b.password) db.query("DELETE FROM sessions WHERE staff_id = ?").run(existing.id);
@@ -514,7 +536,7 @@ route("PUT", "/api/rollout/:ext", ADMIN, async (req, p, u) => {
         newPassword = b.password ? String(b.password) : String(Math.floor(100000 + Math.random() * 900000));
         const ins = db
           .query("INSERT INTO staff(name, username, password_hash, role, extension, vonage_number, mobile, status) VALUES (?,?,?,?,?,?,?,?)")
-          .run(r.name || `Extension ${r.extension}`, username, await hashPassword(newPassword), "staff", r.extension, r.number, sim, "available");
+          .run(r.name || `Extension ${r.extension}`, username, await hashPassword(newPassword), "staff", r.extension, r.number, seal(sim), "available");
         staffId = Number(ins.lastInsertRowid);
         db.query("UPDATE rollout SET staff_id = ? WHERE extension = ?").run(staffId, r.extension);
         if (r.stage === "not_started") b.stage = b.stage ?? "sim_added";

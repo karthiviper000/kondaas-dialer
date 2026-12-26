@@ -5,6 +5,7 @@
  *
  * With SWITCH_ENABLED=false it only logs what it would do (dry run).
  */
+import { mobileProven } from "./appcode";
 import { config } from "./config";
 import { addLog, db, nowIso, type Rule, type Staff } from "./db";
 import { last10, mask, sameNumber, toE164 } from "./phone";
@@ -51,6 +52,7 @@ async function connectPending(c: LiveCall, p: Pending & { tries?: number; firstS
   const started = Date.now();
   p.firstSeen ??= started;
   p.tries = (p.tries ?? 0) + 1;
+  if (p.tries === 1) mobileProven(p.staffId);
   try {
     const ringing = RINGING.has(String(c.status ?? "").toLowerCase());
     const how = await vonage.redirect(c.call_id, { type: "pstn", destination: p.customer }, p.callerId || undefined, !ringing);
