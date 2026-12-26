@@ -262,9 +262,11 @@
   [data-theme=violet] .issue .ic:not(.good):not(.bad) { color:var(--second); }
   [data-shape=soft] .lc { border-left-width:1px; border-left-color:var(--tealedge); } [data-shape=soft] .lc.ringing { border-color:var(--callringedge); }
   [data-shape=soft] .mins { display:block; height:8px; margin-top:10px; border-radius:4px; background:radial-gradient(circle at 4px 4px,#ffffff24 3px,transparent 3.6px) 0 0/12px 8px; width:180px; max-width:100%; overflow:hidden; } [data-shape=soft] .mins i { display:block; height:8px; background:radial-gradient(circle at 4px 4px,var(--accent) 3px,transparent 3.6px) 0 0/12px 8px; } [data-shape=soft] .ringing .mins i { background-image:radial-gradient(circle at 4px 4px,var(--second) 3px,transparent 3.6px); }
-  [data-theme=violet] .days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; margin-bottom:12px; }
+  [data-shape=soft] .days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; margin-bottom:12px; }
   .days button { border:1px solid #ffffff12; background:#0d0b12; color:var(--ink); border-radius:12px; font:inherit; padding:7px 2px; cursor:pointer; line-height:1.25; min-height:48px; } .days button:hover { border-color:var(--accent); } .days b { display:block; font-weight:500; font-size:15px; } .days small { font-size:11px; color:var(--muted); font-style:italic; } .days .on { background:#dccbff; color:#1c0d38; border-color:#dccbff; } .days .on small { color:#4a3670; }
   [data-shape=soft] #login h2:first-child { margin:0 0 18px; font-size:20px; } [data-shape=soft] .lc.ringing b { animation:none; color:var(--second); }
+  [data-theme=slate] .days small { font-style:normal; } [data-theme=slate] .days .on { background:#fff; color:#1b2030; border-color:#fff; } [data-theme=slate] .days .on small { color:#4d5870; }
+  .daysum { display:flex; flex-wrap:wrap; align-items:center; gap:6px 22px; margin-top:12px; font-size:13px; color:var(--muted); } .daysum:empty { display:none; } .daysum b { color:var(--ink); font-weight:500; font-size:16px; margin-right:4px; } .daysum .btn { margin-left:auto; }
   .cin { fill:none; stroke:var(--second); stroke-width:1.8; stroke-dasharray:5 5; stroke-linecap:round; }
   @media (max-width:760px) { [data-theme=violet] .rail { background:#110f16; } }
 
@@ -476,7 +478,7 @@ const VIEWS = {
       <div class="card span4 s1 slate-only"><h2>Peak load</h2><div id="s-load"></div></div>
       <div class="card span4 s1 slate-only"><h2>Average handle time, 7 days</h2><div id="s-week"></div></div>
       <div class="card span4 s1 slate-only"><h2>Average handle time, today</h2><div id="s-day"></div></div>
-      <div class="card panel span6"><h2>Calls</h2><select class="pick" id="h-range" aria-label="Chart period"><option value="today">Today</option><option value="week">Last 7 days</option></select><div class="days" id="h-days"></div><div class="chartbox draw" id="h-chart"></div></div>
+      <div class="card panel span6"><h2>Calls</h2><select class="pick" id="h-range" aria-label="Chart period"><option value="today">Today</option><option value="week">Last 7 days</option></select><div class="days" id="h-days"></div><div class="chartbox draw" id="h-chart"></div><div class="daysum" id="h-daysum" aria-live="polite"></div></div>
       <div class="card panel span6"><h2>Connection map</h2><div class="mapbox" id="h-map"></div></div>
       <div class="issues" id="h-issues"></div>
       <div class="card span8 s2"><h2>Live calls <span class="muted" id="h-livecount"></span></h2><div class="wall" id="h-wall"></div><div class="rows slate-only" id="s-rows"></div></div>
@@ -488,16 +490,18 @@ const VIEWS = {
       <div class="card span6"><h2>What just happened</h2><div id="h-events" style="max-height:290px;overflow:auto"></div></div>
     </div>`;
     const cats = Cats.start(v);
-    let first = true, lastKpi = {}, range = "today", data = null;
+    let first = true, lastKpi = {}, range = "today", data = null, picked = null; // picked: an earlier day shown in the chart
     try { range = localStorage.getItem("range") || "today"; } catch { /* storage blocked */ }
     $("#h-range", v).value = range;
 
+    const dayAt = (ago) => new Date(data.daily[6 - ago].day);
+    const dayName = (ago) => dayAt(ago).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
     const chart = () => {
       const d = data, W = 640, H = 330, L = 44, R = 14, T = 18, B = 34;
       const nf = new Intl.DateTimeFormat("en-IN", { weekday: "short" });
       const pts = range === "week"
         ? d.daily.map((x) => ({ l: nf.format(new Date(x.day)), n: x.total, i: x.inbound, o: x.outbound, m: x.missed }))
-        : d.hourly.filter((x) => x.h <= d.hour_now).map((x) => ({ l: `${x.h}:00`, n: x.inbound + x.outbound, i: x.inbound, o: x.outbound, m: x.missed }));
+        : (range === "day" ? picked.hourly : d.hourly.filter((x) => x.h <= d.hour_now)).map((x) => ({ l: `${x.h}:00`, n: x.inbound + x.outbound, i: x.inbound, o: x.outbound, m: x.missed }));
       const slots = range === "week" ? 7 : 24, step0 = Math.max(4, ...pts.map((p) => p.n)) / 4;
       const mag = 10 ** Math.floor(Math.log10(step0)), step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((k) => k >= step0 && Number.isInteger(k)) || Math.ceil(step0), max = step * 4;
       const x = (i) => L + (i * (W - L - R)) / (slots - 1), y = (n) => T + (1 - n / max) * (H - T - B);
@@ -512,16 +516,16 @@ const VIEWS = {
       };
       const segs = pts.map(seg("n")), line = segs.join(""), inline = pts.map(seg("i")).join("");
       const labels = Array.from({ length: slots }, (_, i) => (range === "week" ? pts[i].l : i % 3 === 0 ? String(i) : ""));
-      return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Number of calls, ${range === "week" ? "last 7 days" : "each hour today"}">
+      return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Number of calls, ${range === "week" ? "last 7 days" : range === "day" ? "each hour on " + dayName(picked.ago) : "each hour today"}">
         <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity="${vio ? .55 : .28}"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
         ${[0, 1, 2, 3, 4].map((k) => `<line x1="${L}" x2="${W - R}" y1="${y(k * step)}" y2="${y(k * step)}" stroke="#ffffff" stroke-opacity="${k ? .07 : .2}"/><text x="${L - 10}" y="${y(k * step) + 4}" text-anchor="end">${k * step}</text>`).join("")}
         ${labels.map((l, i) => l && `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(l)}</text>`).join("")}
         ${pts.length > 1 ? `<path d="${line}L${x(pts.length - 1)} ${y(0)}L${x(0)} ${y(0)}Z" fill="url(#fade)"/>` : ""}
-        <path class="cline" pathLength="1" d="${pts.length > 1 ? segs.slice(0, -1).join("") : line}"/>
+        <path class="cline" pathLength="1" d="${pts.length > 1 && range !== "day" ? segs.slice(0, -1).join("") : line}"/>
         ${vio && pts.length > 1 ? `<path class="cin" d="${inline}"/>` : ""}
-        ${pts.length > 1 ? `<path class="cnow" d="M${x(pts.length - 2)} ${y(pts[pts.length - 2].n)}${segs[pts.length - 1]}"/>` : ""}
+        ${pts.length > 1 && range !== "day" ? `<path class="cnow" d="M${x(pts.length - 2)} ${y(pts[pts.length - 2].n)}${segs[pts.length - 1]}"/>` : ""}
         ${pts.map((p, i) => `<g class="hitg"><title>${esc(p.l)}: ${p.n} calls (${p.i} in, ${p.o} out, ${p.m} missed)</title><rect class="hit" x="${x(i) - (W - L - R) / slots / 2}" y="${T}" width="${(W - L - R) / slots}" height="${H - T - B}"/><circle class="dotv" cx="${x(i)}" cy="${y(p.n)}" r="5" fill="var(--bg)" stroke="var(--accent)" stroke-width="2"/>${p.m ? `<circle cx="${x(i)}" cy="${y(p.n) - 11}" r="3.5" fill="var(--hot)"/>` : ""}</g>`).join("")}
-      </svg><div class="legend"><span style="--c:var(--accent)">${range === "week" ? "Calls per day" : "Calls per hour"}</span>${vio ? `<span style="--c:var(--second)">Of these, incoming</span>` : ""}<span style="--c:var(--hot)">Had a missed call</span><span style="--c:color-mix(in srgb,var(--accent) 50%,transparent)">${vio ? "Dotted" : "Dashed"}: ${range === "week" ? "today" : "this hour"} so far</span></div>`;
+      </svg><div class="legend"><span style="--c:var(--accent)">${range === "week" ? "Calls per day" : "Calls per hour"}</span>${vio ? `<span style="--c:var(--second)">Of these, incoming</span>` : ""}<span style="--c:var(--hot)">Had a missed call</span>${range === "day" ? "" : `<span style="--c:color-mix(in srgb,var(--accent) 50%,transparent)">${vio ? "Dotted" : "Dashed"}: ${range === "week" ? "today" : "this hour"} so far</span>`}</div>`;
     };
 
     // ---- Slate's own panels ----
@@ -578,11 +582,35 @@ const VIEWS = {
     };
     $("#s-load", v).onclick = (e) => { const b = e.target.closest("[data-half]"); if (b) { half = b.dataset.half; setHtml($("#s-load", v), load()); $(`#s-load [data-half=${half}]`, v).focus(); } };
 
-    // Violet: the last seven days as a strip. A day opens its calls.
-    const days = () => data.daily.map((x, i) => { const d = new Date(x.day); return `<button data-day="${d.toLocaleDateString("en-CA")}" class="${i === data.daily.length - 1 ? "on" : ""}" title="${x.total} calls. Open this day"><b>${d.getDate()}</b><small>${i === data.daily.length - 1 ? "Today" : d.toLocaleDateString("en-IN", { weekday: "short" })}</small></button>`; }).join("");
-    $("#h-days", v).onclick = (e) => {
-      const b = e.target.closest("[data-day]"); if (!b) return;
-      try { sessionStorage.setItem("cf", JSON.stringify({ period: "pick", from: b.dataset.day, to: b.dataset.day })); } catch { /* storage blocked */ }
+    // The last seven days as a strip. A day shows its own graph and totals here; the button opens its call list.
+    const days = () => data.daily.map((x, i) => { const d = new Date(x.day), ago = 6 - i, on = range === "day" ? picked.ago === ago : range === "today" && !ago; return `<button data-ago="${ago}" class="${on ? "on" : ""}" aria-pressed="${on}" title="${x.total} calls"><b>${d.getDate()}</b><small>${ago ? d.toLocaleDateString("en-IN", { weekday: "short" }) : "Today"}</small></button>`; }).join("");
+    const daySum = () => {
+      if (range !== "day") return "";
+      const h = picked.hourly, sum = (k) => h.reduce((n, x) => n + x[k], 0), i = sum("inbound"), o = sum("outbound"), m = sum("missed"), n = (x) => x.toLocaleString("en-IN");
+      return `<span><b>${n(i + o)}</b>calls</span><span><b>${n(i)}</b>incoming</span><span><b>${n(o)}</b>outgoing</span>${m ? `<span><b>${n(m)}</b>missed</span>` : ""}<span><b>${fmt(picked.avg_s)}</b>average</span><button class="btn" data-list>See these calls</button>`;
+    };
+    const showRange = (r) => {
+      range = r;
+      const sel = $("#h-range", v); $("option[value=day]", sel)?.remove();
+      if (r === "day") sel.insertAdjacentHTML("beforeend", `<option value="day">${dayName(picked.ago)}</option>`);
+      else { try { localStorage.setItem("range", r); } catch { /* storage blocked */ } }
+      sel.value = r;
+      const c = $("#h-chart", v); c.classList.add("draw"); setHtml(c, chart()); setHtml($("#h-days", v), days()); setHtml($("#h-daysum", v), daySum()); setTimeout(() => c.classList.remove("draw"), 1600);
+    };
+    let ask = 0;
+    $("#h-days", v).onclick = async (e) => {
+      const b = e.target.closest("[data-ago]"); if (!b) return;
+      const ago = Number(b.dataset.ago), my = ++ask;
+      try {
+        if (!ago) showRange("today");
+        else { const got = await api("/api/overview/day?ago=" + ago); if (my !== ask || !v.isConnected || !$("#h-chart", v)) return; picked = got; showRange("day"); }
+        $(`#h-days [data-ago="${ago}"]`, v)?.focus({ preventScroll: true });
+      } catch (err) { toast(err.message, true); }
+    };
+    $("#h-daysum", v).onclick = (e) => {
+      if (!e.target.closest("[data-list]")) return;
+      const d = dayAt(picked.ago).toLocaleDateString("en-CA");
+      try { sessionStorage.setItem("cf", JSON.stringify({ period: "pick", from: d, to: d })); } catch { /* storage blocked */ }
       goTab("calls");
     };
 
@@ -620,8 +648,7 @@ const VIEWS = {
 
     $("#h-issues", v).onclick = (e) => { const b = e.target.closest("[data-go]"); if (b) goTab(b.dataset.go); };
     $("#h-range", v).onchange = (e) => {
-      range = e.target.value; try { localStorage.setItem("range", range); } catch { /* storage blocked */ }
-      const c = $("#h-chart", v); c.classList.add("draw"); setHtml(c, chart()); setTimeout(() => c.classList.remove("draw"), 1600);
+      ask++; if (e.target.value !== "day") showRange(e.target.value);
     };
 
     const draw = async () => {

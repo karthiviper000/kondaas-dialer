@@ -165,3 +165,19 @@ export function overview() {
     rollout: db.query("SELECT stage, COUNT(*) n FROM rollout GROUP BY stage").all(),
   };
 }
+
+/** One earlier day by the hour, for the chart on the home page. ago: 1 = yesterday, up to 6. */
+export function dayOverview(ago: number) {
+  const from = new Date(startOfTodayIso()).getTime() - ago * 86_400_000;
+  const a = new Date(from).toISOString(), b = new Date(from + 86_400_000).toISOString();
+  const hourly = Array.from({ length: 24 }, (_, h) => ({ h, inbound: 0, outbound: 0, missed: 0 }));
+  const rows = db.query("SELECT direction, result, started_at, duration_s FROM calls WHERE started_at >= ? AND started_at < ?").all(a, b) as { direction: string; result: string | null; started_at: string; duration_s: number | null }[];
+  let talk = 0, n = 0;
+  for (const c of rows) {
+    const x = hourly[localHour(c.started_at)]!;
+    if (c.direction === "inbound") x.inbound++; else x.outbound++;
+    if (c.result === "missed") x.missed++;
+    if (c.duration_s) { talk += c.duration_s; n++; }
+  }
+  return { ago, hourly, avg_s: n ? Math.round(talk / n) : 0 };
+}

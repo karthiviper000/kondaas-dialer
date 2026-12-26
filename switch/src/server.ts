@@ -6,7 +6,7 @@ import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
 import { addLog, db, nowIso, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
 import { ensureRuleForStaff, ruleMembers, setMembers } from "./routing";
-import { notePresence, overview } from "./overview";
+import { dayOverview, notePresence, overview } from "./overview";
 import { forwardingView, removeNoAnswer, setNoAnswer, startForward, stopForward } from "./forwarding";
 import { chooseFolder, connect, disconnect, pushToWorkDrive, retryFailed, saveOptions, wdStatus } from "./workdrive";
 import { didText, last10, mask, sameNumber, toE164 } from "./phone";
@@ -128,6 +128,10 @@ route("GET", "/api/status", LEADS, () =>
   }),
 );
 route("GET", "/api/overview", LEADS, () => json(overview()));
+route("GET", "/api/overview/day", LEADS, (req) => {
+  const ago = Number(new URL(req.url).searchParams.get("ago"));
+  return Number.isInteger(ago) && ago >= 0 && ago <= 6 ? json(dayOverview(ago)) : fail(400, "Choose one of the last 7 days");
+});
 
 // ---------- Zoho WorkDrive: copy recordings into a folder ----------
 const wdTry = async (f: () => Promise<unknown> | unknown) => {
