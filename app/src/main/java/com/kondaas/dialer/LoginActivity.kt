@@ -92,6 +92,8 @@ class LoginActivity : AppCompatActivity() {
         store.offlineMode = false
 
         button.setOnClickListener {
+            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(button.windowToken, 0)
+            error.setTextColor(Pal.muted)
             val url = server.text.toString().trim()
             if (!url.startsWith("http")) {
                 error.text = getString(R.string.server_hint)
@@ -136,6 +138,7 @@ class LoginActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
+                    error.setTextColor(if (Pal.dark) 0xFFFF8A8A.toInt() else 0xFFB3261E.toInt())
                     error.text = if (e is ApiException) e.message else "Couldn't reach the office switch. Check the Wi-Fi, or tap Connection check.\n(${e.javaClass.simpleName})"
                     button.isEnabled = true
                 }
