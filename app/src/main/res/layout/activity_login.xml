@@ -28,6 +28,8 @@
                 android:minHeight="56dp" android:layout_marginTop="8dp" android:imeOptions="actionNext" android:maxLines="1"/>
             <EditText android:id="@+id/password" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:minHeight="56dp" android:layout_marginTop="8dp" android:imeOptions="actionDone" android:maxLines="1"/>
+            <TextView android:id="@+id/error" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:textSize="14sp" android:accessibilityLiveRegion="polite" android:textColor="@color/k_muted"/>
             <Button android:id="@+id/signIn" android:layout_width="match_parent" android:layout_height="56dp"
                 android:layout_marginTop="20dp" android:text="Sign in" android:textAllCaps="false" android:textSize="16sp"/>
             <Button android:id="@+id/other" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -36,8 +38,6 @@
             <Button android:id="@+id/offline" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="4dp" android:text="Connection check" android:textAllCaps="false"
                 style="@style/Widget.MaterialComponents.Button.TextButton"/>
-            <TextView android:id="@+id/error" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="12dp" android:textColor="@color/k_muted"/>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>
