@@ -1317,7 +1317,7 @@ function teamsForm(pp, done) {
   const f = $("#dlgForm");
   f.innerHTML = `<h2>Edit teams</h2>
     <div class="row"><label>Team<select id="tm"><option value="">New team</option>${pp.teams.map((x) => `<option>${esc(x)}</option>`).join("")}</select></label><label>Name<input id="tn" maxlength="40" placeholder="Such as TN Telesales"></label></div>
-    <div class="row" style="align-items:center"><input type="search" id="tf" placeholder="Find a person" style="flex:1" aria-label="Find a person"><span class="muted" id="tc"></span></div>
+    <div class="row" style="align-items:center"><input type="search" id="tf" placeholder="Find people, such as kl telesales" style="flex:1" aria-label="Find people"><button class="btn" type="button" id="tall" disabled>Tick everyone shown</button><span class="muted" id="tc"></span></div>
     <div class="pick-list" id="tl">${pp.people.map((p) => `<label data-n="${esc((p.name + " " + p.ext).toLowerCase())}"><input type="checkbox" value="${esc(p.ext)}">${esc(p.name)} <span class="muted">${esc(p.ext)}</span><small>${p.team ? esc(p.team) : ""}</small></label>`).join("")}</div>
     <p class="muted" style="max-width:52ch;margin:0 0 12px">Each person is in one team. Ticking someone moves them here. A team lead can set leave and forwarding for the people in their own team.</p>
     <p class="err" id="fe"></p><div class="row"><button class="btn primary" value="save">Save team</button><button class="btn" value="cancel" formnovalidate>Close</button></div>`;
@@ -1325,7 +1325,8 @@ function teamsForm(pp, done) {
   const pick = () => { const t = $("#tm").value; $("#tn").value = t; boxes.forEach((b, i) => (b.checked = !!t && pp.people[i].team === t)); const l = $("#tl"); boxes.map((b) => b.parentElement).sort((a, b) => b.firstChild.checked - a.firstChild.checked).forEach((x) => l.appendChild(x)); count(); };
   $("#tm").value = pp.teams[0] || ""; pick();
   $("#tm").onchange = pick; $("#tl").onchange = count;
-  $("#tf").oninput = (e) => { const q = e.target.value.trim().toLowerCase(); boxes.forEach((b) => b.parentElement.classList.toggle("hidden", !b.parentElement.dataset.n.includes(q))); };
+  $("#tf").oninput = (e) => { const q = e.target.value.trim().toLowerCase().split(/\s+/).filter(Boolean); boxes.forEach((b) => b.parentElement.classList.toggle("hidden", !q.every((w) => b.parentElement.dataset.n.includes(w)))); $("#tall").disabled = !q.length; };
+  $("#tall").onclick = () => { boxes.forEach((b) => { if (!b.parentElement.classList.contains("hidden")) b.checked = true; }); count(); };
   $("#tf").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
   f.onsubmit = async (e) => {
     if (e.submitter?.value !== "save") return;
