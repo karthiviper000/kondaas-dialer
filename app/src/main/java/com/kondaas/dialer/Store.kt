@@ -60,6 +60,19 @@ class Store(context: Context) {
         get() = p.getInt("chatSeen", 0)
         set(v) = p.edit().putInt("chatSeen", v).apply()
 
+    /** Newest group invitation this phone has notified about. */
+    var inviteSeen: Int
+        get() = p.getInt("inviteSeen", 0)
+        set(v) = p.edit().putInt("inviteSeen", v).apply()
+
+    /** Keep a connection open for messages, so they arrive at once with the app closed. */
+    var instant: Boolean
+        get() = p.getBoolean("instant", true)
+        set(v) = p.edit().putBoolean("instant", v).apply()
+    var askedBattery: Boolean
+        get() = p.getBoolean("askedBattery", false)
+        set(v) = p.edit().putBoolean("askedBattery", v).apply()
+
     /** False while the person waits for a company number: chat works, the dial pad doesn't yet. */
     val hasNumber: Boolean get() = !user.isNull("vonage_number") && user.optString("vonage_number").isNotBlank()
 
@@ -82,7 +95,7 @@ class Store(context: Context) {
     }
 
     fun signOut() {
-        p.edit().remove("token").remove("user").remove("customers").remove("people").remove("chatSeen").remove("recent").remove("pendingLog").apply()
+        p.edit().remove("token").remove("user").remove("customers").remove("people").remove("chatSeen").remove("inviteSeen").remove("recent").remove("pendingLog").apply()
     }
 
     /** The customer of the last call request, if made in the last 2 minutes. */

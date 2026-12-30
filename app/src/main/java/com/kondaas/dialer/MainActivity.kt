@@ -89,6 +89,7 @@ class MainActivity : AppCompatActivity() {
         askPermissions()
         ChatHub.schedule(this)
         colleagueCall(intent)
+        openFromNotice(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -108,7 +109,7 @@ class MainActivity : AppCompatActivity() {
         refreshLists()
         beat.removeCallbacks(beatTask)
         beat.postDelayed(beatTask, 60_000)
-        ChatHub.clearNotice(this)
+        ChatHub.startService(this)
         ChatHub.add(this, onNews)
         if (current == TAB_CHAT) loadChats()
         thread {
@@ -264,7 +265,7 @@ class MainActivity : AppCompatActivity() {
         if (navView?.selectedItemId != tab) { switching = true; navView?.selectedItemId = tab; switching = false }
         if (tab == TAB_RECORDINGS && recordings.length() == 0) loadRecordings()
         if (tab == TAB_RECENT || tab == TAB_CUSTOMERS) refreshLists()
-        if (tab == TAB_CHAT) loadChats()
+        if (tab == TAB_CHAT) { loadChats(); askBattery() }
     }
 
     // ================================================================ chat tab
@@ -272,6 +273,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var chatList: ListView
     private lateinit var chatSearch: EditText
     private var chats = JSONObject()
+    private lateinit var storyRow: LinearLayout
+    private fun editAbout() = People.about(this, store, if (chats.isNull("about")) "" else chats.optString("about")) { loadChats(); toast("Status saved") }
+
+    private fun drawStories(all: JSONArray) {
+        storyRow.removeAllViews()
+        fun one(name: String, face: String, ring: Int?, go: () -> Unit) = storyRow.addView(Ui.vbox(this).apply {
+            gravity = Gravity.CENTER_HORIZONTAL; contentDescription = "Story: $name"
+            addView(FrameLayout(context).apply { setPadding(Ui.dp(context, 4), Ui.dp(context, 4), Ui.dp(context, 4), Ui.dp(context, 4)); background = Ui.circle(0).apply { setStroke(Ui.dp(context, 2), ring ?: Pal.line) }; addView(if (ring == null && face == "+") Ui.text(context, "+", 24f, Pal.primary, true).apply { gravity = Gravity.CENTER; background = Ui.circle(Pal.card) } else Ui.avatar(context, face, 48), FrameLayout.LayoutParams(Ui.dp(context, 48), Ui.dp(context, 48))) })
+            addView(Ui.text(context, name, 11.5f, Pal.muted).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, Ui.dp(context, 3), 0, 0) }, Ui.lp())
+            setOnClickListener { go() }
+        }, LinearLayout.LayoutParams(Ui.dp(this, 66), ViewGroup.LayoutParams.WRAP_CONTENT))
+        one("Add story", "+", null) { startActivity(Intent(this, StoryActivity::class.java)) }
+        for (i in 0 until all.length()) { val o = all.getJSONObject(i); val it = o.getJSONArray("items"); val seen = (0 until it.length()).all { k -> it.getJSONObject(k).optBoolean("seen") }
+            one(if (o.optBoolean("mine")) "You" else o.optString("name").substringBefore(' '), o.optString("name"), if (seen) Pal.line else Pal.primary) { startActivity(Intent(this, StoryActivity::class.java).putExtra("stories", all.toString()).putExtra("at", i)) } }
+    }
+    private fun answer(id: Int, yes: Boolean, name: String) = thread { try { Api(store).post("/api/app/groups/$id/answer", JSONObject().put("yes", yes)); runOnUiThread { ChatHub.clearNotice(this, 0); if (yes) ChatActivity.open(this, id, name) else loadChats() } } catch (e: Exception) { runOnUiThread { toast(if (e is ApiException) e.message ?: "" else "No connection. Try again."); loadChats() } } }
     private val onNews: () -> Unit = {
         badge()
         if (current == TAB_CHAT) loadChats()
@@ -295,7 +312,15 @@ class MainActivity : AppCompatActivity() {
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
             })
         }
-        box.addView(chatSearch, Ui.lp())
+        val row = Ui.hbox(c)
+        row.addView(chatSearch, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(Ui.text(c, "+", 24f, if (Pal.dark) 0xFF04261C.toInt() else Color.WHITE, true).apply {
+            gravity = Gravity.CENTER; contentDescription = "New group, story or status"; background = Ui.pressable(Pal.primary, Ui.dp(c, 24).toFloat(), 0x44FFFFFF)
+            setOnClickListener { AlertDialog.Builder(c).setItems(arrayOf("👥   New group", "✨   New story", "💬   Your status")) { _, i -> when (i) { 0 -> People.newGroup(c, store) { id, n -> ChatActivity.open(c, id, n) }; 1 -> startActivity(Intent(c, StoryActivity::class.java)); else -> editAbout() } }.show() }
+        }, LinearLayout.LayoutParams(Ui.dp(c, 48), Ui.dp(c, 48)).apply { marginStart = Ui.dp(c, 8) })
+        box.addView(row, Ui.lp())
+        storyRow = Ui.hbox(c).apply { setPadding(Ui.dp(c, 2), Ui.dp(c, 10), Ui.dp(c, 2), Ui.dp(c, 2)) }
+        box.addView(android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(storyRow) }, Ui.lp())
         chatList = ListView(c).apply { divider = null; setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 8)); clipToPadding = false }
         box.addView(chatList, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         return box
@@ -304,7 +329,9 @@ class MainActivity : AppCompatActivity() {
     private fun loadChats() = thread {
         try {
             val r = Api(store).chats()
-            runOnUiThread { chats = r; drawChats() }
+            val s = Api(store).get("/api/app/stories").getJSONArray("stories")
+            try { store.people = Api(store).people() } catch (_: Exception) { }
+            runOnUiThread { if (!isDestroyed) { chats = r; drawStories(s); drawChats() } }
         } catch (e: Exception) { runOnUiThread { if (chats.length() == 0) drawChats() } }
     }
 
@@ -318,19 +345,34 @@ class MainActivity : AppCompatActivity() {
         fun hit(t: String) = words.all { t.lowercase().contains(it) }
         fun team(p: JSONObject?) = if (p == null || p.isNull("team")) "" else p.optString("team")
         val shown = mutableSetOf<Int>()
+        val asks = chats.optJSONArray("invites") ?: JSONArray()
+        if (words.isEmpty()) for (i in 0 until asks.length()) rows += asks.getJSONObject(i).put("kind", "ask") to null
         for (i in 0 until cs.length()) { val o = cs.getJSONObject(i); val p = byId[o.optInt("with")]; shown += o.optInt("with"); if (hit(o.optString("name") + " " + team(p))) rows += o to p }
         for (p in byId.values) if (p.getInt("id") !in shown && hit(p.optString("name") + " " + team(p))) rows += null to p
         val keep = chatList.firstVisiblePosition; val off = chatList.getChildAt(0)?.top ?: 0
         chatList.adapter = rowsAdapter(rows.size, if (words.isNotEmpty()) "Nobody by that name." else if (chats.length() == 0) "Loading… If this stays, check the phone's internet." else "No colleagues in the list yet.") { i, row ->
             val (chat, p) = rows[i]
+            if (chat?.optString("kind") == "ask") {
+                val id = chat.getInt("chat"); val n = chat.optString("name")
+                row.addView(Ui.vbox(this).apply {
+                    addView(Ui.text(context, n, 15f, Pal.ink, true)); addView(Ui.text(context, "${chat.optString("by")} invites you to this group", 13f, Pal.muted))
+                    addView(Ui.hbox(context).apply {
+                        setPadding(0, Ui.dp(context, 8), 0, 0)
+                        addView(Ui.text(context, "Join", 14f, if (Pal.dark) 0xFF04261C.toInt() else Color.WHITE, true).apply { background = Ui.pressable(Pal.primary, Ui.dp(context, 20).toFloat()); setPadding(Ui.dp(context, 22), Ui.dp(context, 10), Ui.dp(context, 22), Ui.dp(context, 10)); setOnClickListener { answer(id, true, n) } })
+                        addView(Ui.text(context, "Decline", 14f, Pal.muted, true).apply { setPadding(Ui.dp(context, 20), Ui.dp(context, 10), Ui.dp(context, 20), Ui.dp(context, 10)); setOnClickListener { answer(id, false, n) } })
+                    })
+                }, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                return@rowsAdapter
+            }
             val name = chat?.optString("name") ?: p!!.optString("name"); val last = chat?.optJSONObject("last")
             val sub = when {
-                last != null -> (if (last.optBoolean("mine")) "You: " else if (chat.optString("kind") != "dm") last.optString("from") + ": " else "") + last.optString("text").replace('\n', ' ')
+                last != null -> (when (last.optString("state")) { "sent" -> "✓ "; "delivered" -> "✓✓ "; "read" -> "✓✓ Read · "; else -> "" }) + (if (last.optBoolean("sys")) "" else if (last.optBoolean("mine")) "You: " else if (chat.optString("kind") != "dm") last.optString("from") + ": " else "") + last.optString("text").replace('\n', ' ')
                 chat?.optString("kind") == "news" -> "News for everyone appears here"
                 chat?.optString("kind") == "team" -> "Your team's chat"
+                p != null && !p.isNull("about") -> p.optString("about")
                 else -> team(p).ifEmpty { if (p?.optString("role") == "admin") "IT" else "Say hello" }
             }
-            val mark = when (chat?.optString("kind")) { "news" -> "📣"; "team" -> "👥"; else -> null }
+            val mark = when (chat?.optString("kind")) { "news" -> "📣"; "team" -> "👥"; "group" -> "💬"; else -> null }
             val face = FrameLayout(this)
             face.addView(Ui.avatar(this, name).apply { if (mark != null) { text = mark; background = Ui.circle(Pal.keyBg) } }, FrameLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42)))
             if (p?.optBoolean("online") == true) face.addView(View(this).apply { background = Ui.rounded(0xFF22C55E.toInt(), Ui.dp(context, 7).toFloat(), Pal.card, Ui.dp(context, 2)) }, FrameLayout.LayoutParams(Ui.dp(this, 14), Ui.dp(this, 14), Gravity.BOTTOM or Gravity.END))
@@ -363,6 +405,20 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         if (intent.hasExtra("tab")) show(intent.getIntExtra("tab", TAB_DIAL))
         colleagueCall(intent)
+        openFromNotice(intent)
+    }
+    private fun openFromNotice(i: Intent) {
+        val id = i.getIntExtra("openChat", 0); if (id == 0) return
+        i.removeExtra("openChat"); ChatActivity.open(this, id, i.getStringExtra("openName") ?: "")
+    }
+    /** Once: without this, Android stops the message connection while the phone sleeps. */
+    private fun askBattery() {
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        if (store.askedBattery || !store.instant || pm.isIgnoringBatteryOptimizations(packageName)) return
+        store.askedBattery = true
+        AlertDialog.Builder(this).setTitle("Get messages at once?").setMessage("Android will ask to let this app run in the background. Tap Allow, or messages arrive late while the phone sleeps.")
+            .setPositiveButton("Continue") { _, _ -> try { startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) } catch (_: Exception) { openAppSettings(this) } }
+            .setNegativeButton("Not now", null).show()
     }
     private fun colleagueCall(i: Intent) { val id = i.getIntExtra("callColleague", 0); if (id != 0) { i.removeExtra("callColleague"); callColleague(id) } }
 
@@ -979,13 +1035,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun settingsMenu() {
-        val items = arrayOf("Theme", "Refresh", "Call test", "Connection check", "App network settings", "Sign out")
+        val items = arrayOf("Theme", "Refresh", "Call test", "Connection check", "App network settings", "Sign out", if (store.instant) "Turn off instant messages" else "Turn on instant messages", "Your status")
         AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, which ->
             when (which) {
                 0 -> pickTheme()
                 1 -> onResume()
                 2 -> callTest()
                 3 -> connectionCheck(this, store.server)
+                6 -> { store.instant = !store.instant; if (store.instant) ChatHub.startService(this) else stopService(Intent(this, ChatService::class.java)); toast(if (store.instant) "Messages arrive at once" else "Messages may arrive 15 minutes late while the app is closed") }
+                7 -> editAbout()
                 4 -> openAppSettings(this)
                 5 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
                     .setPositiveButton("Sign out") { _, _ -> signOut() }.setNegativeButton("Cancel", null).show()
@@ -1033,6 +1091,7 @@ class MainActivity : AppCompatActivity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
     private fun signOut() {
+        stopService(Intent(this, ChatService::class.java))
         store.signOut()
         startActivity(Intent(this, LoginActivity::class.java))
         finish()

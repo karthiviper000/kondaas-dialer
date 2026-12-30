@@ -16,7 +16,7 @@ if (process.argv.includes("--unlock-numbers")) {
 }
 if (keyIsNew) console.log(`\nStaff mobile numbers are now stored encrypted. The key is in ${keyFile}\nKeep a copy of that file somewhere safe, away from the database.\n`);
 
-console.log(`Dialer switch v5.0 (chat, announcements, everyone can use the app)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
+console.log(`Dialer switch v5.1 (full chat: groups, media, stories)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
 
 // The admin account always uses ADMIN_USERNAME / ADMIN_PASSWORD from .env (change them there and restart).
 const adminName = config.adminUsername.toLowerCase();
@@ -39,7 +39,7 @@ console.log(`Admin sign-in: username "${adminName}", password as set in ADMIN_PA
 
 let server: ReturnType<typeof Bun.serve>;
 try {
-  server = Bun.serve({ port: config.port, hostname: "0.0.0.0", fetch: handle, idleTimeout: 60, maxRequestBodySize: 2 * 1024 * 1024 });
+  server = Bun.serve({ port: config.port, hostname: "0.0.0.0", fetch: handle, idleTimeout: 180, maxRequestBodySize: 26 * 1024 * 1024 });
 } catch (e) {
   if (!/in use|EADDRINUSE/i.test(String((e as any)?.code ?? "") + String(e))) throw e;
   console.error(`\nThe switch is already running on this PC (port ${config.port} is in use). You can close this window.`);
