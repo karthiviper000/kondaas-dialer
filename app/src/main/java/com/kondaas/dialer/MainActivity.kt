@@ -506,7 +506,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadRecordings() {
         recordingsProgress.visibility = View.VISIBLE
-        recordingsState.text = "Loading from the office switch…"
+        recordingsState.text = "Loading…"
         thread {
             try {
                 val list = Api(store).recordings().optJSONArray("recordings") ?: JSONArray()

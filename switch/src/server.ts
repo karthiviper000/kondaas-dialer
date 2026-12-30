@@ -9,7 +9,7 @@ import { ensureRuleForStaff, ruleMembers, setMembers } from "./routing";
 import { dayOverview, notePresence, overview } from "./overview";
 import { forwardingView, removeNoAnswer, setNoAnswer, startForward, stopForward } from "./forwarding";
 import { chooseFolder, connect, disconnect, pushToWorkDrive, retryFailed, saveOptions, wdStatus } from "./workdrive";
-import { extsOf, people, report, saveTeam, teamNames } from "./people";
+import { extsOf, people, report, saveTeam, teamNames, OWNER } from "./people";
 import { didText, last10, mask, sameNumber, toE164 } from "./phone";
 import { history, historyCsv, lineChoices, recordingFor } from "./history";
 import { seal } from "./secret";
@@ -616,18 +616,12 @@ route("GET", "/api/rollout/export", ADMIN, (_r, _p, u) => {
 });
 
 // ---------- recordings for the app: only the signed-in staff member's own calls ----------
-function ownRecordingsWhere(u: Staff): { sql: string; args: string[] } {
-  const keys: string[] = [];
-  if (u.extension) keys.push(u.extension);
-  for (const n of [u.mobile, u.vonage_number]) if (n) keys.push(last10(n));
-  if (!keys.length) return { sql: "0", args: [] };
-  const parts: string[] = [];
-  const args: string[] = [];
-  for (const k of keys) {
-    parts.push("r.extension = ? OR r.caller LIKE ? OR r.dialled LIKE ?");
-    args.push(k, `%${k}`, `%${k}`);
-  }
-  return { sql: `(${parts.join(" OR ")})`, args };
+// Same rule as the dashboard: whoever took or made the call, else the extension it belongs to. Exact matches only.
+function ownRecordingsWhere(u: Staff): { sql: string; args: (string | number)[] } {
+  return {
+    sql: `r.vonage_call_id IN (SELECT vonage_call_id FROM calls WHERE staff_id = ?${u.extension && u.role !== "admin" ? ` OR ${OWNER} = ?` : ""})`,
+    args: u.extension && u.role !== "admin" ? [u.id, u.extension] : [u.id],
+  };
 }
 
 route("GET", "/api/app/recordings", ANY, (req, _p, u) => {

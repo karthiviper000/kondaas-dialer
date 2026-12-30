@@ -85,3 +85,19 @@ test("after a long stop every recording is fetched, in order", async () => {
   expect((db.query("SELECT COUNT(*) n FROM recordings").get() as any).n).toBe(6001);
   expect((db.query("SELECT COUNT(*) n FROM calls WHERE line='501'").get() as any).n).toBe(6000);
 });
+
+test("the app shows only the person's own recordings, never numbers that merely end like the extension", async () => {
+  const c = await post("/api/app-login", { extension: "501" }, admin), s = await login(c.username, c.password), id = s.user.id;
+  const rec = db.query("INSERT INTO recordings(id,vonage_call_id,direction,caller,dialled,extension,started_at) VALUES (?,?,?,?,?,?,'2026-12-30T05:00:00.000Z')");
+  const call = db.query("INSERT INTO calls(vonage_call_id,direction,staff_id,line,started_at,source) VALUES (?,?,?,?,'2026-12-30T05:00:00.000Z','recording')");
+  const add = (k: string, dir: string, from: string, to: string, ext: string | null, line: string | null, staff: number | null) => { rec.run(k, "c-" + k, dir, from, to, ext); call.run("c-" + k, dir, staff, line); };
+  add("mine-out", "outbound", "501", "919000000009", "501", "501", null);
+  add("mine-in", "inbound", "919000000009", "914400000501", null, "501", null);
+  add("mine-other-line", "inbound", "919000011111", "914400000502", null, "502", id);
+  add("other-out", "outbound", "502", "919999999501", "502", "502", null); // customer number ends in 501
+  add("other-in", "inbound", "919999999501", "914400000502", null, "502", null);
+  const get = (p: string) => handle(new Request("http://localhost" + p, { headers: { authorization: `Bearer ${s.token}` } }));
+  const list = ((await (await get("/api/app/recordings")).json()) as any).recordings.map((r: any) => r.id).sort();
+  expect(list).toEqual(["mine-in", "mine-other-line", "mine-out"]);
+  expect((await get("/api/app/recordings/other-out/audio")).status).toBe(404);
+});
