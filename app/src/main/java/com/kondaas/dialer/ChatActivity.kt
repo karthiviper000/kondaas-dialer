@@ -206,11 +206,11 @@ class ChatActivity : SizedActivity() {
         if (k == "image" || k == "video") {
             val w = m.optInt("w").takeIf { it > 0 } ?: 4; val h = m.optInt("h").takeIf { it > 0 } ?: 3
             val pw = if (h > w) (wide * .74f).toInt() else wide; val ph = (pw.toFloat() * h / w).toInt().coerceIn(Ui.dp(c, 90), Ui.dp(c, 340))
-            val img = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(Media.thumb(m)); setBackgroundColor(0x33000000); clipToOutline = true; outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, Ui.dp(c, 12).toFloat()) }; contentDescription = label }
+            val img = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(Media.ready(Media.file(c, m)) ?: Media.thumb(m)); setBackgroundColor(0x33000000); clipToOutline = true; outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, Ui.dp(c, 12).toFloat()) }; contentDescription = label }
             val f = FrameLayout(c).apply { addView(img, FrameLayout.LayoutParams(pw, ph)) }
             val note = Ui.text(c, if (!here) "No longer on the switch" else if (k == "video") "▶  ${Media.clock(m.optInt("secs"))}" else "", 13f, Color.WHITE, true).apply { background = Ui.rounded(0x99000000.toInt(), Ui.dp(c, 16).toFloat()); setPadding(Ui.dp(c, 12), Ui.dp(c, 6), Ui.dp(c, 12), Ui.dp(c, 6)); visibility = if (text.isEmpty()) View.GONE else View.VISIBLE }
             f.addView(note, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-            if (k == "image" && here) files.execute { try { val b = Media.picture(Media.fetch(c, store, m)); runOnUiThread { img.setImageBitmap(b) } } catch (_: Exception) { } }
+            if (k == "image" && here && Media.ready(Media.file(c, m)) == null) files.execute { try { val b = Media.picture(Media.fetch(c, store, m)); runOnUiThread { img.setImageBitmap(b) } } catch (_: Exception) { } }
             f.setOnClickListener {
                 if (!here) toast("This $label is no longer on the switch. Ask for it again.")
                 else if (k == "image") thread { try { val p = Media.fetch(c, store, m).path; runOnUiThread { startActivity(Intent(c, PhotoActivity::class.java).putExtra("path", p)) } } catch (e: Exception) { runOnUiThread { toast(e.message) } } }

@@ -55,6 +55,8 @@ object Media {
     fun thumb(m: JSONObject): Bitmap? = m.optString("thumb").takeIf { it.isNotEmpty() && !m.isNull("thumb") }?.let { t ->
         bitmaps.get("t" + m.optString("id")) ?: try { Base64.decode(t, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.also { bitmaps.put("t" + m.optString("id"), it) } } catch (_: Exception) { null }
     }
+    /** The picture if it is already loaded, so a redraw doesn't blink. */
+    fun ready(f: File, max: Int = 1200): Bitmap? = bitmaps.get(f.path + max)
     fun picture(f: File, max: Int = 1200): Bitmap? = bitmaps.get(f.path + max) ?: load(max) { f.inputStream() }?.also { bitmaps.put(f.path + max, it) }
 
     private fun load(max: Int, open: () -> java.io.InputStream): Bitmap? {
