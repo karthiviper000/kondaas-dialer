@@ -31,5 +31,5 @@ def edit():
 print("field:",edit()); shell("input text 12345"); tap("Save"); print("short:",texts()); shell("input keyevent "+" ".join(["67"]*12)); shell("input text 9000011111"); shot("4_typed"); tap("Save"); time.sleep(3); shot("5_home"); print("home:",texts()[:14])
 print("db:",sqlite3.connect("/tmp/sw/data/switch.db").execute("select name,substr(mobile,1,14),mobile_from from staff where extension='501'").fetchall())
 shell(f"am force-stop {P}"); go(); time.sleep(6); print("after restart:",texts()[:8])
-S.run(["pkill","-f","switch/src/main.ts"]); shell(f"pm clear {P}"); go(); time.sleep(6); fill("username","a"); fill("password","b"); shell("input keyevent 111"); tap("signIn","id"); time.sleep(4); print("switch down:",texts()); shot("6_down")
+S.run(["pkill","-x","bun"]); shell(f"pm clear {P}"); go(); time.sleep(6); fill("username","a"); fill("password","b"); shell("input keyevent 111"); tap("signIn","id"); time.sleep(4); print("switch down:",texts()); shot("6_down")
 open(O+"/crash.txt","w").write(sh("logcat","-d","-b","crash").stdout.decode(errors="replace"))
