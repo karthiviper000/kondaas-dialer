@@ -1,9 +1,9 @@
 /** HTTP API for the dashboard and the Android app, plus the dashboard page itself. */
 import dashboardHtml from "../public/index.html" with { type: "text" };
 import { createSession, dropSession, hashPassword, publicStaff, sessionUser, verifyPassword } from "./auth";
-import { CodeError, makeCode, noteFail, registerMobile, tooMany } from "./appcode";
+import { LoginError, makeLogin, newPassword as newPassword12, noteFail, registerMobile, tooMany } from "./appcode";
 import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
-import { addLog, db, nowIso, type Staff } from "./db";
+import { addLog, db, nowIso, type Rule, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
 import { ensureRuleForStaff, ruleMembers, setMembers } from "./routing";
 import { dayOverview, notePresence, overview } from "./overview";
@@ -84,26 +84,19 @@ function customersForApp() {
 route("POST", "/api/login", null, async (req) => {
   const b = await body(req);
   const kind = b.kind === "app" ? "app" : "dashboard";
-  const ip = clientIp(req) ?? "?";
-  if (tooMany(ip)) return fail(429, "Too many wrong tries. Wait 10 minutes and try again");
-  // First sign-in on a phone: own mobile number + the setup code from IT.
-  if (kind === "app" && b.mobile != null) {
-    try {
-      const p = registerMobile(String(b.mobile), String(b.code ?? ""));
-      const token = createSession(p.id, "app");
-      addLog("audit", "app sign-in", null, p.username);
-      return json({ token, user: publicStaff(p), config: appConfig(), customers: customersForApp() });
-    } catch (e) {
-      if (!(e instanceof CodeError)) throw e;
-      noteFail(ip);
-      return fail(e.status, e.message);
-    }
-  }
-  const s = db.query("SELECT * FROM staff WHERE username = ? AND active = 1").get(String(b.username ?? "").trim().toLowerCase()) as Staff | null;
-  if (!s || !(await verifyPassword(String(b.password ?? ""), s.password_hash))) {
-    noteFail(ip);
-    addLog("audit", `Failed ${kind} sign-in for ${b.username}`);
+  const { ip, remote } = origin(req), username = String(b.username ?? "").trim().toLowerCase(), nameKey = `name:${username}`;
+  if (tooMany(ip) || (remote && tooMany(nameKey, 10))) return fail(429, "Too many wrong tries. Wait 10 minutes and try again");
+  const password = String(b.password ?? "");
+  const s = db.query("SELECT * FROM staff WHERE username = ? AND active = 1").get(username) as Staff | null;
+  if (!s || !(await verifyPassword(password, s.password_hash))) {
+    noteFail(ip); if (remote) noteFail(nameKey);
+    addLog("audit", `Failed ${kind} sign-in for ${username.slice(0, 60)}${remote ? ` from the internet (${ip})` : ""}`);
     return fail(401, "Wrong username or password");
+  }
+  // From the internet only strong passwords are accepted, so a short one can't be guessed from outside.
+  if (remote && password.length < 12) {
+    addLog("warn", `${s.username} was refused from the internet: the password is shorter than 12 characters`);
+    return fail(403, s.role === "admin" ? "This password is too short to use from outside the office. Set a longer ADMIN_PASSWORD (12 or more characters) on the switch PC" : "Your password is too short to use over the internet. Ask IT for a new app login");
   }
   if (kind === "dashboard" && s.role === "staff" && !s.own_history) return fail(403, "Your web page isn't switched on. Use the phone app, or ask your admin to turn on \"My calls\" for you.");
   const token = createSession(s.id, kind);
@@ -166,14 +159,20 @@ route("POST", "/api/app/ping", ANY, () => json({ ok: true, at: new Date().toISOS
 route("GET", "/api/live", LEADS, () => json({ calls: engineState.liveCalls, switching: engineState.tracked() }));
 
 // ---------- staff ----------
+const SHORT = "Use 12 or more characters for the password, because the switch is reachable from the internet. Or leave it empty and use the App login button";
 route("GET", "/api/staff", LEADS, () => json((db.query("SELECT * FROM staff ORDER BY name").all() as Staff[]).map(publicStaff)));
-route("POST", "/api/app-code", ADMIN, async (req, _p, u) => {
-  try { return json(await makeCode(await body(req), u!.username)); }
-  catch (e) { if (e instanceof CodeError) return fail(e.status, e.message); throw e; }
+route("POST", "/api/app/mobile", ANY, async (req, _p, u) => {
+  try { return json({ user: publicStaff(registerMobile(u!.id, (await body(req)).mobile)) }); }
+  catch (e) { if (e instanceof LoginError) return fail(e.status, e.message); throw e; }
+});
+route("POST", "/api/app-login", ADMIN, async (req, _p, u) => {
+  try { return json(await makeLogin(await body(req), u!.username)); }
+  catch (e) { if (e instanceof LoginError) return fail(e.status, e.message); throw e; }
 });
 route("POST", "/api/staff", ADMIN, async (req, _p, u) => {
   const b = await body(req);
   if (!b.name || !b.username) return fail(400, "Name and username are required");
+  if (b.password && String(b.password).length < 12) return fail(400, SHORT);
   const mobile = b.mobile ? toE164(b.mobile) : null;
   if (b.mobile && !mobile) return fail(400, "Mobile number is not valid");
   try {
@@ -182,7 +181,7 @@ route("POST", "/api/staff", ADMIN, async (req, _p, u) => {
       .run(
         b.name,
         String(b.username).trim().toLowerCase(),
-        await hashPassword(String(b.password || crypto.randomUUID() + crypto.randomUUID())), // no password: they use a setup code
+        await hashPassword(String(b.password || crypto.randomUUID() + crypto.randomUUID())), // no password yet: IT makes an app login
         ["admin", "lead", "staff"].includes(b.role) ? b.role : "staff",
         b.team || null,
         b.extension || null,
@@ -206,6 +205,7 @@ route("PUT", "/api/staff/:id", LEADS, async (req, p, u) => {
   if (leadOnly && (s.team !== u!.team || Object.keys(b).some((k) => !["status", "leave_until"].includes(k)))) {
     return fail(403, "Leads can only change status for their own team");
   }
+  if (b.password && String(b.password).length < 12) return fail(400, SHORT);
   const fields: Record<string, unknown> = {};
   for (const k of ["name", "role", "team", "extension", "status", "leave_until", "active", "own_history"]) if (k in b) fields[k] = b[k] === "" ? null : b[k];
   if ("own_history" in fields) fields.own_history = Number(b.own_history) ? 1 : 0;
@@ -515,6 +515,7 @@ route("PUT", "/api/rollout/:ext", ADMIN, async (req, p, u) => {
   const r = db.query("SELECT * FROM rollout WHERE extension = ?").get(p.ext!) as RolloutRow | null;
   if (!r) return fail(404, "Extension not in the list");
   const b = await body(req);
+  if (b.password && String(b.password).length < 12) return fail(400, SHORT);
   const changes: string[] = [];
   let staffId = r.staff_id;
   let newPassword: string | null = null;
@@ -546,7 +547,7 @@ route("PUT", "/api/rollout/:ext", ADMIN, async (req, p, u) => {
       } else {
         if (!sim) return fail(400, "Enter the staff member's SIM number first");
         const username = String(b.username || `ext${r.extension}`).trim().toLowerCase();
-        newPassword = b.password ? String(b.password) : String(Math.floor(100000 + Math.random() * 900000));
+        newPassword = b.password ? String(b.password) : newPassword12();
         const ins = db
           .query("INSERT INTO staff(name, username, password_hash, role, extension, vonage_number, mobile, status) VALUES (?,?,?,?,?,?,?,?)")
           .run(r.name || `Extension ${r.extension}`, username, await hashPassword(newPassword), "staff", r.extension, r.number, seal(sim), "available");
@@ -723,9 +724,32 @@ route("POST", "/api/app/calllog", ANY, async (req, _p, u) => {
 
 let ipOf: ((r: Request) => string | null) | null = null;
 export function setIpResolver(f: (r: Request) => string | null) { ipOf = f; }
-const clientIp = (r: Request) => (ipOf ? ipOf(r) : null);
+/**
+ * Who is asking, and whether they come from the internet. The tunnel (Tailscale) runs on this PC, so
+ * its requests arrive from the PC itself with the real address in a header. Those headers are believed only then.
+ */
+export function origin(r: Request): { ip: string; remote: boolean } {
+  const sock = (ipOf ? ipOf(r) : null) ?? "?";
+  if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(sock)) return { ip: sock, remote: false };
+  const fwd = r.headers.get("x-forwarded-for")?.split(",").pop()?.trim();
+  const host = (r.headers.get("host") ?? "").replace(/:\d+$/, "");
+  const remote = !!fwd || !!r.headers.get("tailscale-funnel-request") || !["localhost", "127.0.0.1", "[::1]", ""].includes(host);
+  return { ip: fwd || sock, remote };
+}
 
 export async function handle(req: Request): Promise<Response> {
+  const res = await answer(req);
+  try {
+    res.headers.set("X-Content-Type-Options", "nosniff");
+    res.headers.set("X-Frame-Options", "DENY");
+    res.headers.set("Referrer-Policy", "no-referrer");
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    if (origin(req).remote) res.headers.set("Strict-Transport-Security", "max-age=31536000");
+  } catch { /* some responses can't be changed */ }
+  return res;
+}
+
+async function answer(req: Request): Promise<Response> {
   const url = new URL(req.url);
   if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
     return new Response(dashboardHtml as unknown as string, { headers: { "Content-Type": "text/html; charset=utf-8" } });
@@ -749,14 +773,14 @@ export async function handle(req: Request): Promise<Response> {
         if (!url.pathname.startsWith("/api/history") && !["/api/me", "/api/logout"].includes(url.pathname)) return fail(403, "Not available on your page");
       }
       if (user.kind === "app") {
-        try { notePresence(user, req, req.headers.get("x-forwarded-for") ?? clientIp(req)); } catch { /* never block a call over this */ }
+        try { notePresence(user, req, origin(req).ip); } catch { /* never block a call over this */ }
       }
     }
     try {
       return await r.handler(req, params, user);
     } catch (e) {
       addLog("error", `${req.method} ${url.pathname}: ${e}`);
-      return fail(500, String(e instanceof Error ? e.message : e));
+      return fail(500, origin(req).remote ? "Something went wrong on the switch. The log has the details" : String(e instanceof Error ? e.message : e));
     }
   }
   return fail(404, "Not found");

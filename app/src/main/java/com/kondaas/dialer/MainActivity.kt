@@ -111,10 +111,40 @@ class MainActivity : AppCompatActivity() {
                 val b = Api(store).bootstrap()
                 store.saveSession(b.put("token", store.token))
                 Api(store).flushLog()
-                runOnUiThread { refreshHeader(); refreshLists() }
+                runOnUiThread { refreshHeader(); refreshLists(); askMobile() }
             } catch (e: ApiException) {
                 if (e.status == 401) runOnUiThread { signOut() }
             } catch (_: Exception) { /* switch not reachable right now; cached data stays */ }
+        }
+    }
+
+    /** First time only: which SIM is in this phone? The switch needs it to recognise this phone's calls. */
+    private var asking = false
+    private fun askMobile() {
+        val u = store.user
+        fun has(k: String) = !u.isNull(k) && u.optString(k).isNotBlank()
+        if (asking || isFinishing || has("mobile") || !has("vonage_number")) return
+        asking = true
+        val field = EditText(this).apply { hint = "10-digit mobile number"; inputType = android.text.InputType.TYPE_CLASS_PHONE; maxLines = 1 }
+        val box = FrameLayout(this).apply { setPadding(Ui.dp(context, 22), Ui.dp(context, 8), Ui.dp(context, 22), 0); addView(field) }
+        val d = AlertDialog.Builder(this).setTitle("Your mobile number")
+            .setMessage("Enter the number of the SIM in this phone. It is asked only once. Customers never see it.")
+            .setView(box).setPositiveButton("Save", null).setNegativeButton("Later", null).create()
+        d.setOnDismissListener { asking = false }
+        d.show()
+        val save = d.getButton(AlertDialog.BUTTON_POSITIVE)
+        save.setOnClickListener {
+            val n = Phone.last10(field.text.toString())
+            if (n.length != 10 || n[0] !in '6'..'9') { field.error = "Enter a 10-digit mobile number"; return@setOnClickListener }
+            save.isEnabled = false
+            thread {
+                try {
+                    store.user = Api(store).registerMobile(n).getJSONObject("user")
+                    runOnUiThread { d.dismiss(); refreshHeader(); toast("Saved. You can call now.") }
+                } catch (e: Exception) {
+                    runOnUiThread { save.isEnabled = true; field.error = if (e is ApiException) e.message else "No connection. Try again" }
+                }
+            }
         }
     }
 
@@ -630,7 +660,7 @@ class MainActivity : AppCompatActivity() {
                     panelFail(when (e) {
                         is ApiException -> e.message ?: "The office switch refused the call"
                         is SecurityException -> "Allow the Phone permission for Kondaas Dialer, then try again."
-                        else -> "Couldn't reach the office switch. Check Wi-Fi.\n(${e.javaClass.simpleName})"
+                        else -> "Couldn't reach the company switch. Check this phone's internet and try again.\n(${e.javaClass.simpleName})"
                     })
                 }
             } finally {
@@ -851,11 +881,11 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-/** Shows which network the phone uses and whether the switch answers on Wi-Fi and on the default network. */
+/** Shows which network the phone uses and whether the switch answers. */
 fun connectionCheck(a: android.app.Activity, server: String) {
     val dlg = AlertDialog.Builder(a).setTitle("Connection check").setMessage("Checking…").setPositiveButton("OK", null).show()
     thread {
-        val text = Net.check(a, server.ifEmpty { "(no address)" })
+        val text = Net.check(a, server)
         a.runOnUiThread { dlg.setMessage(text) }
     }
 }

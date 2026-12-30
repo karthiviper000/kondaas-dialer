@@ -8,7 +8,7 @@ const { db } = await import("../src/db");
 const { handle } = await import("../src/server");
 const { createSession } = await import("../src/auth");
 const { engineState } = await import("../src/engine");
-for (const t of ["app_codes", "forwards", "no_answer", "rule_staff", "calls", "recordings", "rules", "rollout", "customers", "staff"]) db.exec(`DELETE FROM ${t}`);
+for (const t of ["forwards", "no_answer", "rule_staff", "calls", "recordings", "rules", "rollout", "customers", "staff"]) db.exec(`DELETE FROM ${t}`);
 db.exec("INSERT INTO staff(id,name,username,password_hash,role,team,extension) VALUES (1,'boss','boss','x','admin',NULL,NULL),(2,'yaz','yaz','x','staff','TN ','464'),(3,'sasi','sasi','x','lead','service','408')");
 db.exec("INSERT INTO rollout(extension,name,number,team) VALUES ('464','Y','+914400000464',NULL),('408','S',NULL,NULL),('457','niv','+914400000457','tn'),('404','mah',NULL,NULL)");
 const at = (m: number) => new Date(Date.now() - m * 1000).toISOString();

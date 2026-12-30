@@ -18,37 +18,47 @@ function staffForExtension(ext: string | null): Staff | null {
   return db.query("SELECT * FROM staff WHERE extension = ?").get(ext) as Staff | null;
 }
 
+/** Keep one recording from Vonage's list. False if we already have it. */
+function saveRecording(r: any): boolean {
+  const ext = Array.isArray(r.extensions) ? null : r.extension ?? null;
+  const res = db
+    .query(
+      `INSERT OR IGNORE INTO recordings(id, vonage_call_id, direction, caller, dialled, extension, started_at, duration_s, size_bytes)
+       VALUES (?,?,?,?,?,?,?,?,?)`,
+    )
+    .run(
+      String(r.id),
+      r.call_id ?? null,
+      String(r.call_direction ?? "").toLowerCase(),
+      r.caller_id ?? null,
+      r.dnis ?? null,
+      ext ?? (/^\d{3,5}$/.test(String(r.caller_id)) ? String(r.caller_id) : null),
+      r.start ? new Date(String(r.start).replace(/([+-]\d{2})(\d{2})$/, "$1:$2")).toISOString() : null,
+      Math.round(Number(r.duration ?? 0) / 1000),
+      r.file_size_in_bytes ?? null,
+    );
+  return res.changes > 0;
+}
+
 export async function syncRecordings() {
   const lastRow = db.query("SELECT MAX(started_at) m FROM recordings").get() as { m: string | null };
   const since = lastRow.m ? new Date(new Date(lastRow.m).getTime() - 2 * 3600_000) : new Date(Date.now() - 24 * 3600_000);
-  const list = await vonage.recordings(since);
   let added = 0;
-  for (const r of list) {
-    const ext = Array.isArray(r.extensions) ? null : r.extension ?? null;
-    const res = db
-      .query(
-        `INSERT OR IGNORE INTO recordings(id, vonage_call_id, direction, caller, dialled, extension, started_at, duration_s, size_bytes)
-         VALUES (?,?,?,?,?,?,?,?,?)`,
-      )
-      .run(
-        String(r.id),
-        r.call_id ?? null,
-        String(r.call_direction ?? "").toLowerCase(),
-        r.caller_id ?? null,
-        r.dnis ?? null,
-        ext ?? (/^\d{3,5}$/.test(String(r.caller_id)) ? String(r.caller_id) : null),
-        r.start ? new Date(String(r.start).replace(/([+-]\d{2})(\d{2})$/, "$1:$2")).toISOString() : null,
-        Math.round(Number(r.duration ?? 0) / 1000),
-        r.file_size_in_bytes ?? null,
-      );
-    if (res.changes) added++;
+  // Oldest first, a few hours at a time: one request returns at most 2,000, so after a long stop a single
+  // request would leave a hole. If this stops half-way, the next run goes on from the newest one saved.
+  const STEP = 4 * 3600_000, end = Date.now();
+  for (let t = since.getTime(); t < end; t += STEP) {
+    const list = await vonage.recordings(new Date(t), new Date(Math.min(t + STEP, end)));
+    db.transaction(() => {
+      for (const r of list) if (saveRecording(r)) added++;
+    })();
   }
   syncState.lastCount = added;
   if (added) addLog("info", `Recording sync: ${added} new recording(s)`);
 
   // Make sure every recording has a call row (outbound calls staff made, calls not handled by the switch).
   const orphans = db
-    .query("SELECT r.* FROM recordings r LEFT JOIN calls c ON c.vonage_call_id = r.vonage_call_id WHERE c.id IS NULL AND r.vonage_call_id IS NOT NULL LIMIT 500")
+    .query("SELECT r.* FROM recordings r LEFT JOIN calls c ON c.vonage_call_id = r.vonage_call_id WHERE c.id IS NULL AND r.vonage_call_id IS NOT NULL LIMIT 20000")
     .all() as any[];
   for (const r of orphans) {
     const outbound = r.direction === "outbound";
@@ -59,7 +69,7 @@ export async function syncRecordings() {
     ).run(r.vonage_call_id, outbound ? "outbound" : "inbound", customer, staff?.id ?? null, r.started_at, r.started_at, r.started_at, r.duration_s, "answered", "recording");
   }
 
-  fillLines(new Date(Date.now() - 3 * 86_400_000).toISOString());
+  fillLines(new Date(Math.min(since.getTime(), Date.now() - 3 * 86_400_000)).toISOString());
 
   if (!sharepointEnabled() && !zohoEnabled()) return;
   const pending = db.query("SELECT * FROM recordings WHERE synced_at IS NULL AND sync_attempts < 5 ORDER BY started_at LIMIT 50").all() as any[];

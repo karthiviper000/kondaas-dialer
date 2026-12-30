@@ -3,7 +3,7 @@
 
     <uses-feature android:name="android.hardware.telephony" android:required="true" />
 
-    <!-- Internet/Wi-Fi: only for the small tap-to-call request and recordings; calls use the phone line. -->
+    <!-- Internet: only for the small tap-to-call request and recordings; calls use the phone line. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Place calls straight to the call screen (no keypad). -->
@@ -19,7 +19,7 @@
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
         android:theme="@style/Theme.Dialer"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="${cleartext}">
 
         <activity
             android:name=".MainActivity"
