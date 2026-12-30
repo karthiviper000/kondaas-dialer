@@ -64,7 +64,7 @@ get("/api/app/chat/wait",mt); time.sleep(1.5); print("ticks delivered:",[x for x
 print("server sees:",[(x["text"],x["reply"] and x["reply"]["text"],x["reactions"]) for x in get(f"/api/app/chat/{c}",mt)["messages"]])
 desc("Record a voice message"); time.sleep(4); shot("7_voice"); print("voice:",texts()[-4:]); desc("Send voice message"); time.sleep(3)
 sh("push","/tmp/site.png","/sdcard/Download/site.png"); shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/site.png"); time.sleep(2)
-desc("Send a photo"); shot("8_attach"); print("attach:",texts()); tap("🖼️   Photo or video from this phone"); time.sleep(4); print("picker:",texts()[:8]); shot("8b_picker"); (tap("site.png") or desc("site.png")); time.sleep(6)
+desc("Send a photo"); shot("8_attach"); print("attach:",texts()); tap("🖼️   Photo or video from this phone"); time.sleep(4); print("picker:",texts()[:8]); shot("8b_picker"); desc("Photo taken"); time.sleep(6)
 print("media sent:",[(x["media"] or {}).get("kind") and (x["media"]["kind"],x["media"]["w"],x["media"]["secs"],len(x["media"]["thumb"] or "")) for x in get(f"/api/app/chat/{c}",mt)["messages"]]); shot("9_media")
 desc("Send a photo"); tap("📷   Take a photo"); time.sleep(6); shot("9b_camera"); print("camera app:",shell("dumpsys activity activities | grep -m1 topResumedActivity")); 
 for _ in range(3): shell("input keyevent 4"); time.sleep(1.2)
@@ -75,4 +75,10 @@ while time.time()-t0<20 and "Where are you?" not in shell("dumpsys notification 
 print("closed app, notified after %.1fs"%(time.time()-t0)); shell(f"am kill {P}"); shell("input keyevent 223"); time.sleep(5); t0=time.time(); pt(f"/api/app/chat/{c}",{"text":"Hello, screen off"},mt)
 while time.time()-t0<30 and "Hello, screen off" not in shell("dumpsys notification --noredact"): time.sleep(.5)
 print("screen off, notified after %.1fs"%(time.time()-t0)); shell("input keyevent 224"); shell("wm dismiss-keyguard"); time.sleep(1); shell("cmd statusbar expand-notifications"); time.sleep(2); shot("c_notice"); print("notice:",[x for x in texts() if x][:14]); tap("Reply"); time.sleep(1.5); shell("input text 'On%smy%sway'"); time.sleep(1); shell("input keyevent 66"); time.sleep(4); print("replied:",[x["text"] for x in get(f"/api/app/chat/{c}",mt)["messages"]][-2:]); shot("d_reply")
+go(); time.sleep(3)
+db.execute("update staff set extension='502',vonage_number='+918000000502',mobile='+919000011111' where username='ravi'"); db.commit(); shell(f"am force-stop {P}"); go(); time.sleep(5); go(); time.sleep(4)
+for size in ("Extra large","Small"):
+    for g_ in re.findall(r'<node [^>]*>',dump()):
+        if 'android.widget.ImageView' in g_ and 'clickable="true"' in g_: x,y=at(g_); break
+    shell(f"input tap {x} {y}"); time.sleep(1.5); tap("Text and button size"); tap(size); time.sleep(3); tap("Dial"); time.sleep(1); shot("e_"+size[0]+"_dial"); tap("Chat"); time.sleep(2.5); shot("e_"+size[0]+"_chat"); print(size,texts()[:4])
 open(O+"/crash.txt","w").write(sh("logcat","-d","-b","crash").stdout.decode(errors="replace"))
