@@ -342,7 +342,7 @@ class MainActivity : AppCompatActivity() {
             row.addView(texts, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             if (last != null || unread > 0) row.addView(Ui.vbox(this).apply {
                 gravity = Gravity.END
-                if (last != null) addView(Ui.text(context, ago(last.optString("at")), 11f, Pal.muted))
+                if (last != null) addView(Ui.text(context, ago(last.optString("at")), 11f, Pal.muted).apply { maxLines = 1 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 if (unread > 0) addView(Ui.text(context, "$unread", 11f, 0xFF1C1206.toInt(), true).apply { background = Ui.rounded(Pal.accent, Ui.dp(context, 10).toFloat()); setPadding(Ui.dp(context, 7), Ui.dp(context, 1), Ui.dp(context, 7), Ui.dp(context, 1)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = Ui.dp(context, 3) })
             })
             val callable = p != null && !p.isNull("call")

@@ -65,7 +65,7 @@ class WinterView(context: Context, private val cat: Boolean = false) : View(cont
         snow = List(60) { Flake(range(0f, w.toFloat()), range(0f, h.toFloat()), range(.8f, 2.6f) * d, range(14f, 46f) * d, range(0f, 6.3f)) }
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        val mx = w * .8f; val my = h * (if (cat) .13f else .17f); val r = 26 * d
+        val mx = w * (if (cat) .8f else .16f); val my = h * (if (cat) .36f else .70f); val r = 26 * d
         p.shader = RadialGradient(mx, my, r * 5, intArrayOf(0x55FFF6D6, 0x00FFF6D6), null, Shader.TileMode.CLAMP); c.drawCircle(mx, my, r * 5, p); p.shader = null
         p.color = 0xFFFDF6DC.toInt(); c.drawCircle(mx, my, r, p); p.color = 0xFFE6DCB8.toInt()
         for ((x, y, k) in listOf(Triple(-.35f, -.25f, .2f), Triple(.3f, .1f, .26f), Triple(-.1f, .45f, .15f), Triple(.15f, -.5f, .11f))) c.drawCircle(mx + x * r, my + y * r, k * r, p)
@@ -93,7 +93,7 @@ class WinterView(context: Context, private val cat: Boolean = false) : View(cont
         paint.shader = sky; canvas.drawRect(0f, 0f, w, h, paint); paint.shader = null
         paint.color = Color.WHITE
         for (s in stars) { paint.alpha = (90 + 150 * abs(sin(t * s.s + s.p))).toInt(); canvas.drawCircle(s.x, s.y, s.r, paint) }
-        val step = 4 * d
+        val step = 5 * d
         for (b in bands) {
             var q = 0f
             while (q < w) {
