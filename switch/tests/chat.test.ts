@@ -15,7 +15,7 @@ const go = async (who: string, method: string, path: string, body?: any) => {
 };
 beforeEach(() => {
   setIpResolver(() => "127.0.0.1");
-  for (const t of ["messages", "chat_reads", "chats", "app_presence", "forwards", "no_answer", "rule_staff", "calls", "recordings", "rules", "rollout", "customers", "staff"]) db.exec(`DELETE FROM ${t}`);
+  for (const t of ["messages", "chat_delivered", "chat_members", "reactions", "media", "media_got", "stories", "story_seen", "chat_reads", "chats", "app_presence", "forwards", "no_answer", "rule_staff", "calls", "recordings", "rules", "rollout", "customers", "staff"]) db.exec(`DELETE FROM ${t}`);
   db.exec("INSERT INTO chats(key,kind,name) VALUES ('news','news','Announcements')");
   const add = db.query("INSERT INTO staff(id,name,username,password_hash,role,team,extension,vonage_number,mobile,created_at) VALUES (?,?,?,'x',?,?,?,?,?,'2026-01-01 00:00:00')");
   add.run(1, "Boss", "boss", "admin", null, null, null, null);
@@ -35,7 +35,7 @@ test("private chat: the two people and the admin can read it, nobody else", asyn
   expect(list.chats.find((c: any) => c.id === id)).toMatchObject({ name: "Anu", unread: 1 });
   expect((await go("bala", "GET", `/api/app/chat/${id}`)).messages).toHaveLength(1);
   expect((await go("bala", "GET", "/api/app/chat/wait")).unread).toBe(0);
-  expect((await go("anu", "GET", `/api/app/chat/${id}`)).seen).toBe(a.id);
+  expect((await go("anu", "GET", `/api/app/chat/${id}`)).messages[0].state).toBe("read");
   for (const who of ["chitra", "lead"]) {
     expect((await go(who, "GET", `/api/app/chat/${id}`)).status).toBe(404);
     expect((await go(who, "POST", `/api/app/chat/${id}`, { text: "x" })).status).toBe(404);
@@ -95,4 +95,73 @@ test("people without a number: added from a list, chat works, customers stay clo
   await go("boss", "PUT", `/api/staff/${id}`, { extension: "510", vonage_number: "+914400000510" }); // the number arrives
   expect((await go("ravi", "POST", "/api/app/ping", {})).number).toBe("+914400000510");
   expect((await go("ravi", "GET", "/api/app/bootstrap")).customers).toHaveLength(1);
+});
+const chat = await import("../src/chat");
+const { existsSync, readdirSync } = await import("node:fs");
+const files = () => readdirSync(`${(config as any).dataDir}/chat-media`).length;
+const put = async (who: string, name: string, mime: string, data: Uint8Array | string) => {
+  const r = await handle(new Request(`http://localhost/api/app/media?name=${encodeURIComponent(name)}&mime=${mime}&w=10&h=8`, { method: "POST", headers: { authorization: `Bearer ${T[who]}` }, body: data as any }));
+  return { status: r.status, ...((await r.json()) as any) };
+};
+test("ticks: sent, delivered, read; replies, reactions and deleting", async () => {
+  const { id } = await go("anu", "POST", "/api/app/chat/open", { staff_id: 3 });
+  const m = (await go("anu", "POST", `/api/app/chat/${id}`, { text: "one" })).id;
+  const state = async () => (await go("anu", "GET", `/api/app/chat/${id}`)).messages.at(-1);
+  expect((await state()).state).toBe("sent");
+  const w0 = await go("anu", "GET", "/api/app/chat/wait?since=0&rev=1");
+  const w = go("anu", "GET", `/api/app/chat/wait?since=${w0.last}&rev=${w0.rev}&seconds=5`); // the sender hears that ticks changed
+  await Bun.sleep(30); await go("bala", "GET", "/api/app/chat/wait"); expect((await w).rev).toBeGreaterThan(w0.rev);
+  expect((await state()).state).toBe("delivered");
+  await go("bala", "GET", `/api/app/chat/${id}`); expect((await state()).state).toBe("read");
+  expect((await go("anu", "GET", `/api/app/message/${m}/info`)).people).toEqual([{ name: "Bala", state: "read" }]);
+  await go("bala", "POST", `/api/app/chat/${id}`, { text: "two", reply: m });
+  expect((await state()).reply).toMatchObject({ from: "Anu", text: "one" });
+  expect((await go("bala", "POST", `/api/app/message/${m}/react`, { emoji: "👍🏽" })).ok).toBe(true);
+  for (const bad of ["abc", "5", "<b>"]) expect((await go("bala", "POST", `/api/app/message/${m}/react`, { emoji: bad })).status).toBe(400);
+  expect((await go("chitra", "POST", `/api/app/message/${m}/react`, { emoji: "👍" })).status).toBe(404);
+  expect((await go("anu", "GET", `/api/app/chat/${id}`)).messages[0].reactions).toEqual([{ e: "👍🏽", n: 1, mine: false }]);
+  expect((await go("bala", "DELETE", `/api/app/message/${m}`)).status).toBe(403);
+  await go("anu", "DELETE", `/api/app/message/${m}`);
+  expect((await go("bala", "GET", `/api/app/chat/${id}`)).messages[0]).toMatchObject({ deleted: true, text: "", reactions: [] });
+});
+test("groups: invitation, accept, earlier messages stay closed, leaving", async () => {
+  const { id } = await go("anu", "POST", "/api/app/groups", { name: "Tea club", ids: [3, 4, 99] });
+  await go("anu", "POST", `/api/app/chat/${id}`, { text: "before" });
+  expect((await go("bala", "GET", `/api/app/chat/${id}`)).status).toBe(404); // invited is not in
+  const w = await go("bala", "GET", "/api/app/chat/wait"); expect(w.news[0]).toMatchObject({ kind: "invite", text: "Tea club" }); expect(w.unread).toBe(1);
+  expect((await go("bala", "GET", `/api/app/chat/wait?since=${w.last}&inv=${w.inv}`)).news).toEqual([]);
+  await go("bala", "POST", `/api/app/groups/${id}/answer`, { yes: true }); await go("chitra", "POST", `/api/app/groups/${id}/answer`, { yes: false });
+  await go("anu", "POST", `/api/app/chat/${id}`, { text: "after" });
+  expect((await go("bala", "GET", `/api/app/chat/${id}`)).messages.map((m: any) => m.text)).toEqual(["Bala joined", "after"]);
+  expect((await go("chitra", "GET", `/api/app/chat/${id}`)).status).toBe(404); expect((await go("lead", "POST", `/api/app/groups/${id}/invite`, { ids: [5] })).status).toBe(404);
+  expect((await go("bala", "POST", `/api/app/groups/${id}/leave`, { staff_id: 2 })).status).toBe(403);
+  await go("anu", "POST", `/api/app/groups/${id}/leave`, {}); expect((await go("bala", "GET", `/api/app/groups/${id}`)).owner).toBe(true);
+  expect((await go("boss", "GET", `/api/chats/${id}`)).messages.map((m: any) => m.text)).toContain("before");
+});
+test("a photo is passed on and removed from the switch once the other phone has it", async () => {
+  const n = files(), { id } = await go("anu", "POST", "/api/app/chat/open", { staff_id: 3 });
+  const f = await put("anu", "p.jpg", "image/jpeg", new Uint8Array([1, 2, 3])); expect(files()).toBe(n + 1);
+  await go("anu", "PUT", `/api/app/media/${f.id}/preview`, { thumb: "QUJD" });
+  expect((await go("bala", "GET", `/api/app/media/${f.id}`)).status).toBe(404); // not sent yet
+  expect((await go("bala", "POST", `/api/app/chat/${id}`, { media: f.id })).status).toBe(400); // someone else's upload
+  await go("anu", "POST", `/api/app/chat/${id}`, { media: f.id });
+  expect((await go("bala", "GET", `/api/app/chat/${id}`)).messages[0].media).toMatchObject({ kind: "image", thumb: "QUJD", here: true });
+  expect((await go("chitra", "GET", `/api/app/media/${f.id}`)).status).toBe(404);
+  const d = await handle(new Request(`http://localhost/api/app/media/${f.id}`, { headers: { authorization: `Bearer ${T.bala}` } }));
+  expect(new Uint8Array(await d.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3])); expect(d.headers.get("content-security-policy")).toContain("sandbox");
+  await go("bala", "POST", `/api/app/media/${f.id}/got`); expect(files()).toBe(n);
+  expect((await go("anu", "GET", `/api/app/media/${f.id}`)).status).toBe(410);
+  expect((await go("anu", "GET", `/api/app/chat/${id}`)).messages[0].media).toMatchObject({ here: false, thumb: "QUJD" });
+  expect((await put("anu", "a.exe", "x/y", "hi")).status).toBe(400); expect((await put("anu", "x.html", "text/html", "<script>")).id).toBeTruthy();
+  const h = db.query("SELECT kind, mime FROM media WHERE name = 'x.html'").get(); expect(h).toEqual({ kind: "file", mime: "application/octet-stream" });
+  chat.tidyMedia(Date.now() + 2 * 3600_000); expect(files()).toBe(n);
+});
+test("stories last one day and show who saw them", async () => {
+  const f = await put("anu", "s.jpg", "image/jpeg", "xx"); await go("anu", "POST", "/api/app/stories", { media: f.id, text: "On site" }); await go("bala", "POST", "/api/app/stories", { text: "A write-up", bg: 2 });
+  const l = (await go("chitra", "GET", "/api/app/stories")).stories; expect(l.map((x: any) => x.name).sort()).toEqual(["Anu", "Bala"]); expect(l[0].items[0].viewers).toBeUndefined();
+  const s = l.find((x: any) => x.name === "Anu").items[0]; await go("chitra", "POST", `/api/app/stories/${s.id}/seen`);
+  expect((await go("anu", "GET", "/api/app/stories")).stories[0]).toMatchObject({ mine: true, items: [{ viewers: ["Chitra"] }] });
+  expect((await go("chitra", "DELETE", `/api/app/stories/${s.id}`)).status).toBe(404);
+  chat.tidyMedia(Date.now() + 25 * 3600_000); expect((await go("chitra", "GET", "/api/app/stories")).stories).toEqual([]);
+  await go("anu", "POST", "/api/app/about", { text: "In a meeting 🤝" }); expect((await go("bala", "GET", "/api/app/people")).people[0].about).toBe("In a meeting 🤝");
 });

@@ -138,11 +138,31 @@ class Api(private val store: Store) {
     fun chats(): JSONObject = request("GET", "/api/app/chat")
     fun openChat(staffId: Int): Int = request("POST", "/api/app/chat/open", JSONObject().put("staff_id", staffId)).getInt("id")
     fun chat(id: Int, before: Int = 0, after: Int = 0): JSONObject = request("GET", "/api/app/chat/$id?before=$before&after=$after")
-    fun send(id: Int, text: String, nonce: String, team: String = ""): JSONObject =
-        request("POST", "/api/app/chat/$id", JSONObject().put("text", text).put("nonce", nonce).put("team", team))
+    fun send(id: Int, text: String, nonce: String, team: String = "", media: String? = null, reply: Int = 0): JSONObject =
+        request("POST", "/api/app/chat/$id", JSONObject().put("text", text).put("nonce", nonce).put("team", team).put("media", media).put("reply", reply))
+    fun post(path: String, body: JSONObject = JSONObject()): JSONObject = request("POST", path, body)
+    fun get(path: String): JSONObject = request("GET", path)
+    fun delete(path: String): JSONObject = request("DELETE", path)
+
+    /** Sends a file to the switch, which passes it on to the other phones. Returns its id. */
+    fun upload(f: java.io.File, name: String, mime: String, w: Int = 0, h: Int = 0, secs: Int = 0, thumb: String = ""): String {
+        fun q(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+        val conn = URL("${store.server}/api/app/media?name=${q(name)}&mime=${q(mime)}&w=$w&h=$h&secs=$secs").openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 60000
+        conn.setFixedLengthStreamingMode(f.length())
+        conn.setRequestProperty("Authorization", "Bearer ${store.token}")
+        conn.outputStream.use { o -> f.inputStream().use { it.copyTo(o) } }
+        val status = conn.responseCode
+        val json = try { JSONObject((if (status in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "") } catch (_: org.json.JSONException) { JSONObject() }
+        conn.disconnect()
+        if (status !in 200..299) throw ApiException(status, json.optString("error", "Couldn't send the file"))
+        val id = json.getString("id")
+        if (thumb.isNotEmpty()) request("PUT", "/api/app/media/$id/preview", JSONObject().put("thumb", thumb))
+        return id
+    }
     /** Comes back as soon as there is a message newer than `since`, or after `seconds`. */
-    fun waitChat(since: Int, seconds: Int, background: Boolean = false): JSONObject =
-        request("GET", "/api/app/chat/wait?since=$since&seconds=$seconds", null, (seconds + 15) * 1000, background)
+    fun waitChat(since: Int, seconds: Int, background: Boolean = false, rev: Long = 0, inv: Int = 0): JSONObject =
+        request("GET", "/api/app/chat/wait?since=$since&seconds=$seconds&rev=$rev&inv=$inv", null, (seconds + 15) * 1000, background)
 
     /** Sends calls made on the phone to the switch; clears them on success. */
     fun flushLog() {

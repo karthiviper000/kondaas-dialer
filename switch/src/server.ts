@@ -2,7 +2,7 @@
 import dashboardHtml from "../public/index.html" with { type: "text" };
 import { createSession, dropSession, hashPassword, publicStaff, sessionUser, verifyPassword } from "./auth";
 import { LoginError, makeLogin, newPassword as newPassword12, noteFail, registerMobile, tooMany } from "./appcode";
-import { addPeople, allChats, ChatError, colleagueNumber, colleagues, listChats, openDm, privateNames, readChat, renameTeamChat, send, teamList, wait } from "./chat";
+import { addPeople, addStory, allChats, answerInvite, ChatError, colleagueNumber, colleagues, download, gotMedia, groupInfo, invite, invites, leaveGroup, listChats, listStories, makeGroup, messageInfo, openDm, privateNames, react, readChat, removeMessage, removeStory, renameGroup, renameTeamChat, seeStory, send, setAbout, setThumb, teamList, upload, wait } from "./chat";
 import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
 import { addLog, db, nowIso, type Rule, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
@@ -663,16 +663,34 @@ route("GET", "/api/app/recordings/:id/audio", ANY, async (_req, p, u) => {
 
 // ---------- chat, for the app and for the dashboard (leads and admins) ----------
 const chatty = (f: (req: Request, p: Record<string, string>, u: User) => unknown): Handler => async (req, p, u) => {
-  try { return json(await f(req, p, u!)); }
+  try { const r = await f(req, p, u!); return r instanceof Response ? r : json(r); }
   catch (e) { if (e instanceof ChatError) return fail(e.status, e.message); throw e; }
 };
 const qn = (req: Request, k: string) => Math.max(0, Math.floor(Number(new URL(req.url).searchParams.get(k)) || 0));
 route("GET", "/api/app/people", ANY, chatty((_r, _p, u) => ({ people: colleagues(u) })));
-route("GET", "/api/app/chat", ANY, chatty((_r, _p, u) => ({ chats: listChats(u), canAnnounce: u.role !== "staff", teams: u.role !== "staff" ? teamList() : [] })));
-route("GET", "/api/app/chat/wait", ANY, chatty((req, _p, u) => wait(u, qn(req, "since"), Math.min(25, qn(req, "seconds")) * 1000)));
+route("GET", "/api/app/chat", ANY, chatty((_r, _p, u) => ({ chats: listChats(u), invites: invites(u), about: (u as any).about ?? null, canAnnounce: u.role !== "staff", teams: u.role !== "staff" ? teamList() : [] })));
+route("GET", "/api/app/chat/wait", ANY, chatty((req, _p, u) => wait(u, qn(req, "since"), Math.min(110, qn(req, "seconds")) * 1000, qn(req, "rev"), qn(req, "inv"))));
 route("POST", "/api/app/chat/open", ANY, chatty(async (req, _p, u) => ({ id: openDm(u, Number((await body(req)).staff_id)) })));
 route("GET", "/api/app/chat/:id", ANY, chatty((req, p, u) => readChat(u, Number(p.id), { before: qn(req, "before"), after: qn(req, "after") })));
-route("POST", "/api/app/chat/:id", ANY, chatty(async (req, p, u) => { const b = await body(req); return send(u, Number(p.id), b.text, b.nonce, b.team); }));
+route("POST", "/api/app/chat/:id", ANY, chatty(async (req, p, u) => { const b = await body(req); return send(u, Number(p.id), b.text, b.nonce, b.team, { media: b.media, reply: b.reply }); }));
+route("POST", "/api/app/message/:id/react", ANY, chatty(async (req, p, u) => react(u, Number(p.id), (await body(req)).emoji)));
+route("GET", "/api/app/message/:id/info", ANY, chatty((_r, p, u) => messageInfo(u, Number(p.id))));
+route("DELETE", "/api/app/message/:id", ANY, chatty((_r, p, u) => removeMessage(u, Number(p.id))));
+route("POST", "/api/app/groups", ANY, chatty(async (req, _p, u) => makeGroup(u, await body(req))));
+route("GET", "/api/app/groups/:id", ANY, chatty((_r, p, u) => groupInfo(u, Number(p.id))));
+route("PUT", "/api/app/groups/:id", ANY, chatty(async (req, p, u) => renameGroup(u, Number(p.id), (await body(req)).name)));
+route("POST", "/api/app/groups/:id/invite", ANY, chatty(async (req, p, u) => invite(u, Number(p.id), (await body(req)).ids)));
+route("POST", "/api/app/groups/:id/answer", ANY, chatty(async (req, p, u) => answerInvite(u, Number(p.id), !!(await body(req)).yes)));
+route("POST", "/api/app/groups/:id/leave", ANY, chatty(async (req, p, u) => leaveGroup(u, Number(p.id), Number((await body(req)).staff_id) || undefined)));
+route("POST", "/api/app/about", ANY, chatty(async (req, _p, u) => setAbout(u, (await body(req)).text)));
+route("POST", "/api/app/media", ANY, chatty((req, _p, u) => upload(u, req, new URL(req.url).searchParams)));
+route("GET", "/api/app/media/:id", ANY, chatty((_r, p, u) => download(u, p.id!)));
+route("PUT", "/api/app/media/:id/preview", ANY, chatty(async (req, p, u) => setThumb(u, p.id!, (await body(req)).thumb)));
+route("POST", "/api/app/media/:id/got", ANY, chatty((_r, p, u) => gotMedia(u, p.id!)));
+route("GET", "/api/app/stories", ANY, chatty((_r, _p, u) => ({ stories: listStories(u) })));
+route("POST", "/api/app/stories", ANY, chatty(async (req, _p, u) => addStory(u, await body(req))));
+route("POST", "/api/app/stories/:id/seen", ANY, chatty((_r, p, u) => seeStory(u, Number(p.id))));
+route("DELETE", "/api/app/stories/:id", ANY, chatty((_r, p, u) => removeStory(u, Number(p.id))));
 route("GET", "/api/chats", ADMIN, chatty(() => ({ chats: allChats() })));
 route("GET", "/api/chats/:id", ADMIN, chatty((req, p, u) => {
   const r = readChat(u, Number(p.id), { before: qn(req, "before"), after: qn(req, "after") }, true);
@@ -780,6 +798,8 @@ export async function handle(req: Request): Promise<Response> {
 
 async function answer(req: Request): Promise<Response> {
   const url = new URL(req.url);
+  // Only chat media may be large, and only from someone signed in.
+  if (Number(req.headers.get("content-length") ?? 0) > 2 * 1024 * 1024 && !(url.pathname === "/api/app/media" && sessionUser(req))) return fail(413, "Too large");
   if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
     return new Response(dashboardHtml as unknown as string, { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
