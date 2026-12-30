@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The switch's internet address, built into the app: gradle.properties, or -PswitchUrl=... on the command line.
+val switchUrl = (project.findProperty("switchUrl") as String? ?: "").trim().trimEnd('/')
+require(Regex("https?://[A-Za-z0-9.:-]+").matches(switchUrl)) { "Set switchUrl in gradle.properties, like https://kondaas-dialer.example.ts.net" }
+
 android {
     buildFeatures { buildConfig = true }
     namespace = "com.kondaas.dialer"
@@ -12,8 +16,11 @@ android {
         applicationId = "com.kondaas.dialer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "3.4"
+        versionCode = 13
+        versionName = "3.5"
+        buildConfigField("String", "SWITCH_URL", "\"$switchUrl\"")
+        // Unencrypted http only for tests; the real address is https.
+        manifestPlaceholders["cleartext"] = switchUrl.startsWith("http://").toString()
     }
 
     buildTypes {

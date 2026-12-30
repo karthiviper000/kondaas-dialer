@@ -9,9 +9,8 @@ class Store(context: Context) {
     val context: Context = context.applicationContext
     private val p = context.getSharedPreferences("dialer", Context.MODE_PRIVATE)
 
-    var server: String
-        get() = p.getString("server", "") ?: ""
-        set(v) = p.edit().putString("server", v.trimEnd('/')).apply()
+    /** The company switch, built into the app. Addresses saved by older versions are ignored. */
+    val server: String get() = BuildConfig.SWITCH_URL
 
     /** midnight | kondaas | red | dark | christmas */
     var theme: String
@@ -51,28 +50,7 @@ class Store(context: Context) {
         get() = JSONArray(p.getString("recent", "[]") ?: "[]")
         set(v) = p.edit().putString("recent", v.toString()).apply()
 
-    /** Staff phone set up without sign-in: phone line only (dial-through), never internet. */
-    var offlineMode: Boolean
-        get() = p.getBoolean("offlineMode", false)
-        set(v) = p.edit().putBoolean("offlineMode", v).apply()
-
-    val signedIn get() = token != null && server.isNotEmpty()
-
-    /** Dial-through PIN, if Airtel requires one (kept only on this phone). */
-    var pin: String
-        get() = p.getString("pin", "") ?: ""
-        set(v) = p.edit().putString("pin", v.filter { it.isDigit() }).apply()
-
-    /** Set the office dial-through number by hand (setup without internet). */
-    fun saveOfficeNumbers(name: String, dialThrough: String, pin: String, pattern: String) {
-        user = JSONObject().put("name", name.ifBlank { "Staff" })
-        config = JSONObject()
-            .put("dialThroughNumber", dialThrough.trim().ifEmpty { JSONObject.NULL })
-            .put("dialThroughTemplate", pattern.trim().ifEmpty { JSONObject.NULL })
-            .put("callbackAvailable", false)
-        this.pin = pin
-        offlineMode = true
-    }
+    val signedIn get() = token != null
 
     fun saveSession(json: JSONObject) {
         token = json.getString("token")
@@ -82,7 +60,7 @@ class Store(context: Context) {
     }
 
     fun signOut() {
-        p.edit().remove("token").remove("user").remove("customers").remove("offlineMode").apply()
+        p.edit().remove("token").remove("user").remove("customers").apply()
     }
 
     /** The customer of the last call request, if made in the last 2 minutes. */
