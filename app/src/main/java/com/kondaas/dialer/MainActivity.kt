@@ -210,6 +210,7 @@ class MainActivity : SizedActivity() {
         }
         header.addView(statusChip)
         header.addView(Ui.icon(c, R.drawable.ic_more, Color.WHITE).apply {
+            contentDescription = "Settings"
             setPadding(Ui.dp(c, 10), Ui.dp(c, 10), Ui.dp(c, 10), Ui.dp(c, 10))
             layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 44), Ui.dp(c, 44))
             setOnClickListener { settingsMenu() }
