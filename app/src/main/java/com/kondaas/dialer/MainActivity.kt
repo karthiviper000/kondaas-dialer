@@ -85,8 +85,10 @@ class MainActivity : AppCompatActivity() {
         window.statusBarColor = Pal.primaryDark
         window.navigationBarColor = Pal.card
         setContentView(buildScreen())
-        show(savedInstanceState?.getInt("tab") ?: TAB_DIAL)
+        show(savedInstanceState?.getInt("tab") ?: intent.getIntExtra("tab", TAB_DIAL))
         askPermissions()
+        ChatHub.schedule(this)
+        colleagueCall(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -106,12 +108,17 @@ class MainActivity : AppCompatActivity() {
         refreshLists()
         beat.removeCallbacks(beatTask)
         beat.postDelayed(beatTask, 60_000)
+        ChatHub.clearNotice(this)
+        ChatHub.add(this, onNews)
+        if (current == TAB_CHAT) loadChats()
         thread {
             try {
                 val b = Api(store).bootstrap()
                 store.saveSession(b.put("token", store.token))
                 Api(store).flushLog()
-                runOnUiThread { refreshHeader(); refreshLists(); askMobile() }
+                val people = try { Api(store).people() } catch (_: Exception) { null }
+                if (people != null) store.people = people
+                runOnUiThread { refreshHeader(); refreshLists(); numberCheck(); askMobile() }
             } catch (e: ApiException) {
                 if (e.status == 401) runOnUiThread { signOut() }
             } catch (_: Exception) { /* switch not reachable right now; cached data stays */ }
@@ -152,7 +159,13 @@ class MainActivity : AppCompatActivity() {
     private val beat = Handler(Looper.getMainLooper())
     private val beatTask = object : Runnable {
         override fun run() {
-            thread { try { Api(store).ping() } catch (_: Exception) {} }
+            thread {
+                try {
+                    val r = Api(store).ping()
+                    // The number arrived (or was taken away): fetch everything again and show the right page.
+                    if (r.has("number") && !r.isNull("number") != store.hasNumber) runOnUiThread { onResume() }
+                } catch (_: Exception) {}
+            }
             beat.postDelayed(this, 60_000)
         }
     }
@@ -160,6 +173,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         beat.removeCallbacks(beatTask)
+        ChatHub.remove(onNews)
     }
 
     override fun onDestroy() {
@@ -169,20 +183,23 @@ class MainActivity : AppCompatActivity() {
 
     // ================================================================ layout
 
+    /** Has a company number; without one the dial pad is a waiting page and only chat is open. */
+    private var ready = true
+
     private fun buildScreen(): View {
         val c = this
+        ready = store.hasNumber
         val outer = FrameLayout(c)
         val root = Ui.vbox(c).apply { setBackgroundColor(Pal.bg) }
 
-        // Header (with snow in the Christmas theme)
-        val headerFrame = FrameLayout(c).apply { setBackgroundColor(Pal.header) }
-        if (Pal.t.snow) headerFrame.addView(SnowView(c), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // Winter night: the sky is drawn behind everything
+        if (Pal.t.snow && ready) { outer.addView(WinterView(c)); root.setBackgroundColor(Color.TRANSPARENT) }
+        val headerFrame = FrameLayout(c).apply { setBackgroundColor(if (Pal.t.snow && ready) Color.TRANSPARENT else Pal.header) }
         val header = Ui.hbox(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 18), Ui.dp(c, 8), Ui.dp(c, 16)) }
         val titles = Ui.vbox(c)
         val title = Ui.hbox(c)
         title.addView(Ui.text(c, "KONDAAS", 20f, Color.WHITE, true).apply { letterSpacing = 0.1f })
         title.addView(Ui.text(c, "  Dialer", 20f, 0xCCFFFFFF.toInt()))
-        if (Pal.t.greeting.isNotEmpty()) title.addView(Ui.text(c, "   " + Pal.t.greeting, 13f, Pal.accent, true))
         titles.addView(title)
         subtitle = Ui.text(c, "", 13f, 0xCCFFFFFF.toInt())
         titles.addView(subtitle)
@@ -202,18 +219,25 @@ class MainActivity : AppCompatActivity() {
 
         content = FrameLayout(c)
         root.addView(content, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        tabs[TAB_DIAL] = buildDialTab()
-        tabs[TAB_CUSTOMERS] = buildCustomersTab()
-        tabs[TAB_RECENT] = buildRecentTab()
-        tabs[TAB_RECORDINGS] = buildRecordingsTab()
+        tabs.clear()
+        if (ready) {
+            tabs[TAB_DIAL] = buildDialTab()
+            tabs[TAB_CUSTOMERS] = buildCustomersTab()
+            tabs[TAB_RECENT] = buildRecentTab()
+            tabs[TAB_RECORDINGS] = buildRecordingsTab()
+        } else tabs[TAB_DIAL] = buildWaitingPage()
+        tabs[TAB_CHAT] = buildChatTab()
         tabs.values.forEach { it.visibility = View.GONE; content.addView(it) }
 
         val nav = BottomNavigationView(c).apply {
             setBackgroundColor(Pal.card)
-            menu.add(0, TAB_DIAL, 0, "Dial").setIcon(R.drawable.ic_dialpad)
-            menu.add(0, TAB_CUSTOMERS, 1, "Contacts").setIcon(R.drawable.ic_people)
-            menu.add(0, TAB_RECENT, 2, "Recent").setIcon(R.drawable.ic_history)
-            menu.add(0, TAB_RECORDINGS, 3, "Recordings").setIcon(R.drawable.ic_mic)
+            menu.add(0, TAB_DIAL, 0, if (ready) "Dial" else "My number").setIcon(R.drawable.ic_dialpad)
+            if (ready) {
+                menu.add(0, TAB_CUSTOMERS, 1, "Contacts").setIcon(R.drawable.ic_people)
+                menu.add(0, TAB_RECENT, 2, "Recent").setIcon(R.drawable.ic_history)
+                menu.add(0, TAB_RECORDINGS, 3, "Recordings").setIcon(R.drawable.ic_mic)
+            }
+            menu.add(0, TAB_CHAT, 4, "Chat").setIcon(R.drawable.ic_chat)
             labelVisibilityMode = com.google.android.material.navigation.NavigationBarView.LABEL_VISIBILITY_LABELED
             itemIconTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Pal.primary, Pal.muted))
             itemTextColor = itemIconTintList
@@ -230,8 +254,9 @@ class MainActivity : AppCompatActivity() {
         return outer
     }
 
-    private fun show(tab: Int) {
+    private fun show(want: Int) {
         if (switching) return
+        val tab = if (want in tabs) want else TAB_DIAL
         current = tab
         tabs.forEach { (k, v) ->
             if (k == tab) { v.visibility = View.VISIBLE; v.alpha = 0f; v.animate().alpha(1f).setDuration(180).start() } else v.visibility = View.GONE
@@ -239,6 +264,171 @@ class MainActivity : AppCompatActivity() {
         if (navView?.selectedItemId != tab) { switching = true; navView?.selectedItemId = tab; switching = false }
         if (tab == TAB_RECORDINGS && recordings.length() == 0) loadRecordings()
         if (tab == TAB_RECENT || tab == TAB_CUSTOMERS) refreshLists()
+        if (tab == TAB_CHAT) loadChats()
+    }
+
+    // ================================================================ chat tab
+
+    private lateinit var chatList: ListView
+    private lateinit var chatSearch: EditText
+    private var chats = JSONObject()
+    private val onNews: () -> Unit = {
+        badge()
+        if (current == TAB_CHAT) loadChats()
+    }
+    private fun badge() {
+        val n = ChatHub.unread
+        if (n > 0) navView?.getOrCreateBadge(TAB_CHAT)?.apply { number = n; backgroundColor = Pal.accent; badgeTextColor = 0xFF1C1206.toInt() } else navView?.removeBadge(TAB_CHAT)
+    }
+
+    private fun buildChatTab(): View {
+        val c = this
+        val box = Ui.vbox(c).apply { setPadding(Ui.dp(c, 14), Ui.dp(c, 12), Ui.dp(c, 14), 0) }
+        chatSearch = EditText(c).apply {
+            hint = "Find a colleague or team"
+            setSingleLine(); setTextColor(Pal.ink); setHintTextColor(Pal.muted)
+            background = Ui.rounded(Pal.card, Ui.dp(c, 24).toFloat(), Pal.line, Ui.dp(c, 1))
+            setPadding(Ui.dp(c, 18), Ui.dp(c, 12), Ui.dp(c, 18), Ui.dp(c, 12))
+            addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(s: Editable?) = drawChats()
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+            })
+        }
+        box.addView(chatSearch, Ui.lp())
+        chatList = ListView(c).apply { divider = null; setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 8)); clipToPadding = false }
+        box.addView(chatList, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        return box
+    }
+
+    private fun loadChats() = thread {
+        try {
+            val r = Api(store).chats()
+            runOnUiThread { chats = r; drawChats() }
+        } catch (e: Exception) { runOnUiThread { if (chats.length() == 0) drawChats() } }
+    }
+
+    /** Chats first, then everyone who has no chat yet. Searching looks through all of them. */
+    private fun drawChats() {
+        if (!::chatList.isInitialized) return
+        val words = chatSearch.text.toString().trim().lowercase().split(" ").filter { it.isNotEmpty() }
+        val all = store.people; val byId = (0 until all.length()).map { all.getJSONObject(it) }.associateBy { it.getInt("id") }
+        val rows = mutableListOf<Pair<JSONObject?, JSONObject?>>() // chat, person
+        val cs = chats.optJSONArray("chats") ?: JSONArray()
+        fun hit(t: String) = words.all { t.lowercase().contains(it) }
+        fun team(p: JSONObject?) = if (p == null || p.isNull("team")) "" else p.optString("team")
+        val shown = mutableSetOf<Int>()
+        for (i in 0 until cs.length()) { val o = cs.getJSONObject(i); val p = byId[o.optInt("with")]; shown += o.optInt("with"); if (hit(o.optString("name") + " " + team(p))) rows += o to p }
+        for (p in byId.values) if (p.getInt("id") !in shown && hit(p.optString("name") + " " + team(p))) rows += null to p
+        val keep = chatList.firstVisiblePosition; val off = chatList.getChildAt(0)?.top ?: 0
+        chatList.adapter = rowsAdapter(rows.size, if (words.isNotEmpty()) "Nobody by that name." else if (chats.length() == 0) "Loading… If this stays, check the phone's internet." else "No colleagues in the list yet.") { i, row ->
+            val (chat, p) = rows[i]
+            val name = chat?.optString("name") ?: p!!.optString("name"); val last = chat?.optJSONObject("last")
+            val sub = when {
+                last != null -> (if (last.optBoolean("mine")) "You: " else if (chat.optString("kind") != "dm") last.optString("from") + ": " else "") + last.optString("text").replace('\n', ' ')
+                chat?.optString("kind") == "news" -> "News for everyone appears here"
+                chat?.optString("kind") == "team" -> "Your team's chat"
+                else -> team(p).ifEmpty { if (p?.optString("role") == "admin") "IT" else "Say hello" }
+            }
+            val mark = when (chat?.optString("kind")) { "news" -> "📣"; "team" -> "👥"; else -> null }
+            val face = FrameLayout(this)
+            face.addView(Ui.avatar(this, name).apply { if (mark != null) { text = mark; background = Ui.circle(Pal.keyBg) } }, FrameLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42)))
+            if (p?.optBoolean("online") == true) face.addView(View(this).apply { background = Ui.rounded(0xFF22C55E.toInt(), Ui.dp(context, 7).toFloat(), Pal.card, Ui.dp(context, 2)) }, FrameLayout.LayoutParams(Ui.dp(this, 14), Ui.dp(this, 14), Gravity.BOTTOM or Gravity.END))
+            row.addView(face)
+            val texts = Ui.vbox(this).apply { setPadding(Ui.dp(context, 12), 0, Ui.dp(context, 8), 0) }
+            val unread = chat?.optInt("unread") ?: 0
+            texts.addView(Ui.text(this, name, 15f, Pal.ink, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            texts.addView(Ui.text(this, sub, 13f, if (unread > 0) Pal.ink else Pal.muted).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            row.addView(texts, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (last != null || unread > 0) row.addView(Ui.vbox(this).apply {
+                gravity = Gravity.END
+                if (last != null) addView(Ui.text(context, ago(last.optString("at")), 11f, Pal.muted))
+                if (unread > 0) addView(Ui.text(context, "$unread", 11f, 0xFF1C1206.toInt(), true).apply { background = Ui.rounded(Pal.accent, Ui.dp(context, 10).toFloat()); setPadding(Ui.dp(context, 7), Ui.dp(context, 1), Ui.dp(context, 7), Ui.dp(context, 1)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = Ui.dp(context, 3) })
+            })
+            val callable = p != null && !p.isNull("call")
+            if (callable) row.addView(roundButton(R.drawable.ic_call, Pal.call) { callColleague(p!!.getInt("id")) }.apply { contentDescription = "Call $name" })
+            row.setOnClickListener {
+                if (chat != null) ChatActivity.open(this, chat.getInt("id"), name, chat.optInt("with"), callable, chats.optJSONArray("teams"))
+                else thread {
+                    try { val id = Api(store).openChat(p!!.getInt("id")); runOnUiThread { ChatActivity.open(this, id, name, p.getInt("id"), callable) } }
+                    catch (e: Exception) { runOnUiThread { toast(if (e is ApiException) e.message ?: "" else "No connection. Try again.") } }
+                }
+            }
+        }
+        if (keep > 0) chatList.setSelectionFromTop(keep, off)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasExtra("tab")) show(intent.getIntExtra("tab", TAB_DIAL))
+        colleagueCall(intent)
+    }
+    private fun colleagueCall(i: Intent) { val id = i.getIntExtra("callColleague", 0); if (id != 0) { i.removeExtra("callColleague"); callColleague(id) } }
+
+    /** Through the switch like a customer call. Without an own company number: a normal call to the colleague's company number. */
+    private fun callColleague(id: Int) {
+        val all = store.people
+        val p = (0 until all.length()).map { all.getJSONObject(it) }.firstOrNull { it.getInt("id") == id } ?: return
+        val name = p.optString("name")
+        if (p.optString("call") == "switch") { startCall("", name, id); return }
+        AlertDialog.Builder(this).setTitle("Call $name?").setMessage("This is a normal call from your SIM to $name's company number. $name may see your own number.")
+            .setPositiveButton("Call") { _, _ ->
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) { askPermissions(); toast(getString(R.string.need_call_permission)) }
+                else try { CallGate.call(this, p.optString("number"), store.callMethod) } catch (e: Exception) { toast(getString(R.string.call_failed)) }
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    // ================================================================ waiting page (no company number yet)
+
+    private fun buildWaitingPage(): View {
+        val c = this
+        val lines = listOf(
+            "Your number is on its way. It stopped for tea.",
+            "I called the number shop. They put me on hold.",
+            "Ten digits ordered, three arrived. The 7 is always late.",
+            "Shouting across the office still works. Ask anyone.",
+            "I asked for a fancy number. IT said \"we'll see\".",
+            "Practice time: \"Hello, Kondaas!\" Very good. Once more.",
+            "I'm not sleeping. I'm on standby.",
+            "My phone has not rung all night. I checked twice.",
+            "If the moon rings, it's for me.",
+            "Chat is already open. No number needed, no paws needed.",
+        )
+        val taps = listOf("Meow. Still no number.", "That tickles. Still no number.", "Jumping doesn't bring it faster. I tried.", "OK, one more jump.", "I'm a cat, not a call centre.", "You're good at this. Consider chat.")
+        val sky = WinterView(c, cat = true)
+        val bubble = Ui.text(c, lines[0], 16f, 0xFF16213F.toInt()).apply {
+            gravity = Gravity.CENTER; background = Ui.rounded(0xFFF7FBFF.toInt(), Ui.dp(c, 20).toFloat()); setPadding(Ui.dp(c, 18), Ui.dp(c, 13), Ui.dp(c, 18), Ui.dp(c, 13)); minHeight = Ui.dp(c, 50)
+        }
+        var i = 0; var n = 0
+        fun say(s: String) { bubble.animate().cancel(); bubble.text = s; bubble.scaleX = .9f; bubble.scaleY = .9f; bubble.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(android.view.animation.OvershootInterpolator()).start() }
+        val turn = object : Runnable { override fun run() { if (bubble.isShown) { i = (i + 1) % lines.size; say(lines[i]) }; bubble.postDelayed(this, 6000) } }
+        bubble.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { bubble.postDelayed(turn, 6000) }
+            override fun onViewDetachedFromWindow(v: View) { bubble.removeCallbacks(turn) }
+        })
+        sky.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); sky.hop(); say(taps[n++ % taps.size]); bubble.removeCallbacks(turn); bubble.postDelayed(turn, 6000) }
+        sky.contentDescription = "A cat in a winter hat waiting for a phone call. Tap to make it jump."
+        val top = Ui.vbox(c).apply { setPadding(Ui.dp(c, 24), Ui.dp(c, 24), Ui.dp(c, 24), 0) }
+        top.addView(Ui.text(c, "Your company number\nis on its way", 25f, Color.WHITE, true))
+        top.addView(Ui.text(c, "Kondaas is getting more numbers. When IT gives you one, this page becomes your dial pad by itself.", 14.5f, 0xE6E4ECFF.toInt()).apply { setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 14)); setLineSpacing(0f, 1.12f) })
+        top.addView(Ui.text(c, "Open chat", 15f, 0xFF04261C.toInt(), true).apply {
+            gravity = Gravity.CENTER; background = Ui.pressable(0xFF7EF0C8.toInt(), Ui.dp(c, 24).toFloat(), 0x33000000); setPadding(Ui.dp(c, 26), Ui.dp(c, 13), Ui.dp(c, 26), Ui.dp(c, 13)); setOnClickListener { show(TAB_CHAT) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val page = FrameLayout(c)
+        page.addView(sky); page.addView(top)
+        page.addView(bubble, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { leftMargin = Ui.dp(c, 28); rightMargin = leftMargin })
+        // The bubble sits just above the cat's hat, whatever the screen height.
+        page.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) bubble.post { bubble.translationY = -((b - t) * .10f + Ui.dp(c, 182)) } }
+        return page
+    }
+
+    /** The number arrived or was taken away: build the right page. */
+    private fun numberCheck() {
+        if (store.hasNumber == ready || isFinishing) return
+        val good = store.hasNumber
+        setContentView(buildScreen()); show(TAB_DIAL); refreshHeader(); refreshLists(); badge()
+        if (good) toast("🎉 Your company number is here: ${pretty(store.user.optString("vonage_number"))}")
     }
 
     // ================================================================ dial tab
@@ -631,12 +821,12 @@ class MainActivity : AppCompatActivity() {
     // Same calling method as v2.2 (which worked on every phone): ask the switch, then start
     // ACTION_CALL straight from this screen. Only the look changed: a panel shows the steps.
 
-    private fun startCall(number: String, name: String? = null) {
+    private fun startCall(number: String, name: String? = null, colleague: Int = 0) {
         if (callInProgress) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
             askPermissions(); toast(getString(R.string.need_call_permission)); return
         }
-        if (!Phone.valid(number)) { toast("That doesn't look like a phone number"); return }
+        if (colleague == 0 && !Phone.valid(number)) { toast("That doesn't look like a phone number"); return }
         if (!CallGate.canCallDirectly(this)) { callingBlocked(); return }
         val customer = Phone.clean(number)
         val who = name?.takeIf { it.isNotBlank() } ?: store.customerName(customer) ?: ""
@@ -644,8 +834,8 @@ class MainActivity : AppCompatActivity() {
         panelShow(customer, who)
         thread {
             try {
-                val r = Api(store).callback(customer)
-                store.addCall(JSONObject().put("customer", customer).put("direction", "outbound").put("method", "tap")
+                val r = if (colleague != 0) Api(store).callColleague(colleague) else Api(store).callback(customer)
+                if (colleague == 0) store.addCall(JSONObject().put("customer", customer).put("direction", "outbound").put("method", "tap")
                     .put("startedAt", Instant.now().toString()).put("name", who))
                 if (r.optString("mode") == "dialin") {
                     val dial = r.optString("dial")
@@ -667,7 +857,7 @@ class MainActivity : AppCompatActivity() {
                 callInProgress = false
             }
         }
-        numberField.setText("")
+        if (colleague == 0) numberField.setText("")
     }
 
     private var stepDots = listOf<TextView>()
@@ -684,17 +874,13 @@ class MainActivity : AppCompatActivity() {
             setPadding(Ui.dp(c, 22), Ui.dp(c, 22), Ui.dp(c, 22), Ui.dp(c, 18))
             gravity = Gravity.CENTER_HORIZONTAL
         }
-        if (Pal.t.snow) {
-            val f = FrameLayout(c)
-            f.addView(SnowView(c), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 90)))
-            f.addView(Ui.avatar(c, who.ifEmpty { customer }, 72).apply { layoutParams = FrameLayout.LayoutParams(Ui.dp(c, 72), Ui.dp(c, 72), Gravity.CENTER) })
-            card.addView(f, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 90)))
-        } else card.addView(Ui.avatar(c, who.ifEmpty { customer }, 72).apply { textSize = 28f })
+        card.addView(Ui.avatar(c, who.ifEmpty { customer }, 72).apply { textSize = 28f })
         card.addView(Ui.text(c, who.ifEmpty { pretty(customer) }, 22f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(c, 10), 0, 0) })
-        if (who.isNotEmpty()) card.addView(Ui.text(c, pretty(customer), 14f, 0xCCFFFFFF.toInt()).apply { gravity = Gravity.CENTER })
-        card.addView(Ui.text(c, "Customer will see $company", 13f, Pal.accent).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 14)) })
+        val mate = customer.isEmpty() // a colleague: their number stays private
+        if (who.isNotEmpty() && !mate) card.addView(Ui.text(c, pretty(customer), 14f, 0xCCFFFFFF.toInt()).apply { gravity = Gravity.CENTER })
+        card.addView(Ui.text(c, if (mate) "They see $company" else "Customer will see $company", 13f, Pal.accent).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 14)) })
         val dots = mutableListOf<TextView>(); val texts = mutableListOf<TextView>()
-        for (label in listOf("Asking the office switch", "Calling the office line", "Connecting you to the customer")) {
+        for (label in listOf("Asking the office switch", "Calling the office line", if (mate) "Connecting you to $who" else "Connecting you to the customer")) {
             val row = Ui.hbox(c).apply { setPadding(0, Ui.dp(c, 5), 0, Ui.dp(c, 5)) }
             val dot = Ui.text(c, "", 12f, Color.WHITE, true).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 24), Ui.dp(c, 24)) }
             val t = Ui.text(c, label, 15f, 0x99FFFFFF.toInt()).apply { setPadding(Ui.dp(c, 12), 0, 0, 0) }
@@ -735,7 +921,7 @@ class MainActivity : AppCompatActivity() {
         if (callPanel.visibility != View.VISIBLE) return
         for (i in 0 until n) setDot(i, 2)
         setDot(n, 1)
-        panelMsg.text = msg ?: if (n >= 2) "The switch moves your call to the customer in a second or two." else ""
+        panelMsg.text = msg ?: if (n >= 2) "The switch connects your call in a second or two." else ""
     }
 
     private fun panelDone() {
@@ -762,7 +948,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshHeader() {
         val u = store.user
         val num = u.optString("vonage_number").takeIf { it.isNotBlank() && it != "null" }
-        subtitle.text = "${u.optString("name")} · ${num?.let { pretty(it) } ?: "no company number"} · v${BuildConfig.VERSION_NAME}"
+        subtitle.text = "${u.optString("name")} · ${num?.let { pretty(it) } ?: "number coming soon"} · v${BuildConfig.VERSION_NAME}"
         val s = u.optString("status", "available")
         statusChip.text = "● " + (statuses.firstOrNull { it.first == s }?.second ?: s)
         val col = when (s) { "available" -> 0xFF22C55E.toInt(); "busy" -> 0xFFF59E0B.toInt(); "offline" -> 0xFFEF4444.toInt(); else -> 0xFF94A3B8.toInt() }
@@ -857,6 +1043,7 @@ class MainActivity : AppCompatActivity() {
         const val TAB_CUSTOMERS = 2
         const val TAB_RECENT = 3
         const val TAB_RECORDINGS = 4
+        const val TAB_CHAT = 5
 
         /** 919876543210 / +919876543210 -> +91 98765 43210 for reading. */
         fun pretty(n: String): String {

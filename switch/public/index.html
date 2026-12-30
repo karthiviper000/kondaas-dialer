@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>Kondaas Call Switch</title>
 <script>
-  function setTheme(name) { const d = document.documentElement.dataset; d.theme = ["violet", "slate", "teal"].includes(name) ? name : "violet"; d.shape = d.theme === "teal" ? "cut" : "soft"; }
+  function setTheme(name) { const d = document.documentElement.dataset; d.pick = ["violet", "slate", "teal", "winter"].includes(name) ? name : "violet"; d.theme = d.pick === "winter" ? "violet" : d.pick; d.shape = d.theme === "teal" ? "cut" : "soft"; }
   try { setTheme(localStorage.getItem("theme")); } catch { setTheme(); }
 </script>
 <style>
@@ -240,6 +240,32 @@
   [data-theme=violet] :is(.me small,.today span,.strip div,.issue .foot,.shift .muted,th) { font-style:italic; } [data-theme=violet] .strip b { font-style:normal; }
   [data-theme=violet] .titlebar h1 { font-weight:500; letter-spacing:-.01em; }
   [data-theme=violet] :is(.strip b,.issue .big,.lc b,.tile b,.kpi b) { font-family:Poppins,system-ui,sans-serif; letter-spacing:-.02em; } [data-theme=violet] .strip b { font-size:23px; } [data-theme=violet] .issue .big { font-size:34px; } [data-theme=violet] .issue .big small { font-size:18px; } [data-theme=violet] .lc b { font-size:23px; }
+  /* ---------- theme: Winter night (Violet's layout under a drawn sky) ---------- */
+  .sw.winter { background:radial-gradient(circle at 78% 30%,#fdf6d8 0 3px,transparent 4px),linear-gradient(165deg,#0a1230 40%,#2fae8f 60%,#6a5bd0 76%,#0c1638 90%); }
+  #winter { position:fixed; inset:0; width:100%; height:100%; z-index:-1; pointer-events:none; }
+  [data-pick=winter][data-theme=violet] {
+    --bg:#060a1a; --card:#0c1430ee; --card2:#15204a; --field:#0a1129; --ink:#f0f5ff; --muted:#a9b6d8; --line:#2a3866;
+    --accent:#7ef0c8; --accent2:#b4f7e0; --accent-ink:#04261c; --second:#ffe7a3; --hot:#ff8296; --bad:#ff8296; --warn:#ffd977; --ok:#7ef0c8;
+    --tealpanel:#152350; --tealedge:#3b5aa0; --node:#152350; --pop:#101a3c; --toast:#16305a;
+    --backdrop:linear-gradient(#050817,#0b1740 60%,#16305a);
+    --panel:#0c1430ee; --issue:#0c1430ee; --issuehot:linear-gradient(155deg,#7ef0c8 8%,#9fd4f0 55%,#c3b4ff); --ison:linear-gradient(165deg,#12305a,#0c1430ee 62%);
+    --call:linear-gradient(180deg,#101a3c,#123a4c); --callring:linear-gradient(180deg,#101a3c,#3b3413); --callout:linear-gradient(180deg,#101a3c,#123a4c); --calloutedge:#3b7a8a;
+  }
+  [data-pick=winter] .ava { background:linear-gradient(140deg,#7ef0c8,#a99bff) !important; color:#04261c; }
+  @media (min-width:761px) { [data-pick=winter][data-theme=violet] .rail { background:linear-gradient(180deg,#111c42e0,#0a1129e0); } [data-pick=winter][data-theme=violet] nav button.on { background:#7ef0c824; } }
+  @media (max-width:760px) { [data-pick=winter][data-theme=violet] .rail { background:#0c1430; } }
+  html[data-pick=winter] { background:linear-gradient(#050817,#0b1740 60%,#16305a) fixed; } html[data-pick=winter] body { background:none; }
+  [data-pick=winter] .days button { background:#0a1129 !important; } [data-pick=winter] .days .on { background:#7ef0c8 !important; border-color:#7ef0c8 !important; color:#04261c !important; } [data-pick=winter] .days .on small { color:#0c4a38 !important; }
+  /* ---------- chat ---------- */
+  .chat { display:grid; grid-template-columns:minmax(240px,340px) minmax(0,1fr); gap:16px; height:calc(100vh - 190px); min-height:440px; }
+  .chat > .card { margin:0; display:flex; flex-direction:column; min-height:0; overflow:hidden; } .chat .list { overflow:auto; margin:10px -8px 0; } .chat .cbar { flex:none; display:flex; gap:8px; flex-wrap:wrap; } .chat .cbar select { flex:1; min-width:130px; } .chat .write select { max-width:130px; }
+  .chat .ci { display:grid; grid-template-columns:1fr auto; gap:2px 10px; width:100%; text-align:left; border:0; border-radius:12px; background:none; color:var(--ink); font:inherit; padding:10px; cursor:pointer; } .chat .ci:hover { background:#ffffff0d; } .chat .ci.on { background:#ffffff17; }
+  .chat .ci b { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .chat .ci small { color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .chat .ci .un { background:var(--accent); color:var(--accent-ink); border-radius:99px; padding:0 7px; font-size:12px; font-weight:600; justify-self:end; align-self:center; }
+  .chat .msgs { flex:1; overflow:auto; display:flex; flex-direction:column; gap:6px; padding:12px 2px; } .chat .cday { align-self:center; color:var(--muted); font-size:12px; margin:8px 0 2px; }
+  .chat .msg { max-width:min(74%,60ch); align-self:flex-start; background:var(--card2); border-radius:4px 16px 16px 16px; padding:8px 13px; white-space:pre-wrap; overflow-wrap:anywhere; } .chat .msg.mine { align-self:flex-end; background:var(--accent); color:var(--accent-ink); border-radius:16px 4px 16px 16px; padding:8px 13px; display:block; }
+  .chat .msg small { display:block; font-size:11px; opacity:.72; font-style:normal; } .chat .write { display:flex; gap:8px; align-items:flex-end; } .chat .write textarea { flex:1; resize:none; min-height:46px; max-height:140px; } .chat .write select { width:auto; }
+  @media (max-width:760px) { .chat { grid-template-columns:1fr; height:auto; } .chat .list { max-height:230px; } .chat > .card:last-child { height:70vh; } }
+  .logins { max-height:46vh; overflow:auto; } .logins td { padding:5px 10px 5px 0; }
   /* rounded panels instead of cut corners */
   [data-shape=soft] .card { border-radius:20px; outline:0; border-color:#ffffff12; padding:20px; margin-inline:0; }
   [data-shape=soft] .home-grid > .card, [data-shape=soft] .issues, [data-shape=soft] .rcard { margin-inline:0; } [data-shape=soft] .home-grid { gap:18px; } [data-shape=soft] .issues { gap:14px; }
@@ -353,7 +379,7 @@
       <div class="me cut"><span class="ava" id="ava"></span><span id="who"></span></div>
       <div class="today"><b id="tdate"></b><span id="ttime"></span></div>
       <div class="tools"><button class="tool hidden" id="catbtn"></button>
-        <div class="themes"><button class="tool" id="themebtn" title="Theme" aria-label="Theme" aria-haspopup="true" aria-expanded="false"></button><div id="thememenu" class="hidden" role="menu"><button role="menuitemradio" data-theme-pick="violet"><span class="sw violet"></span>Violet</button><button role="menuitemradio" data-theme-pick="slate"><span class="sw slate"></span>Slate</button><button role="menuitemradio" data-theme-pick="teal"><span class="sw teal"></span>Teal</button></div></div>
+        <div class="themes"><button class="tool" id="themebtn" title="Theme" aria-label="Theme" aria-haspopup="true" aria-expanded="false"></button><div id="thememenu" class="hidden" role="menu"><button role="menuitemradio" data-theme-pick="violet"><span class="sw violet"></span>Violet</button><button role="menuitemradio" data-theme-pick="slate"><span class="sw slate"></span>Slate</button><button role="menuitemradio" data-theme-pick="teal"><span class="sw teal"></span>Teal</button><button role="menuitemradio" data-theme-pick="winter"><span class="sw winter"></span>Winter night</button></div></div>
         <button class="tool" id="tmissed" title="Missed calls not returned" aria-label="Missed calls not returned"><span class="badge" id="bmissed"></span></button></div>
     </div>
     <div class="titlebar"><div class="ttl"><h1 id="ptitle"></h1><select id="pwho" class="hidden" aria-label="Show calls of"></select></div><div class="strip" id="pstrip"></div></div>
@@ -392,7 +418,7 @@ $("#lp").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#lb").cl
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); signOut(); };
 function signOut() { token = null; sessionStorage.removeItem("t"); $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
 
-const TABS = [["home", "Home"], ["rollout", "Rollout"], ["live", "Live"], ["rules", "Team & numbers"], ["calls", "Calls"], ["missed", "Missed"], ["reports", "Reports"], ["log", "Switch log"], ["setup", "Setup"]];
+const TABS = [["home", "Home"], ["rollout", "Rollout"], ["live", "Live"], ["rules", "Team & numbers"], ["calls", "Calls"], ["missed", "Missed"], ["chat", "Chat"], ["reports", "Reports"], ["log", "Switch log"], ["setup", "Setup"]];
 const ICONS = {
   home: '<path d="M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/>',
   rollout: '<path d="m12 4 8.5 4.5L12 13 3.5 8.500z"/><path d="m3.500 13 8.500 4.500 8.500-4.500"/>',
@@ -400,6 +426,7 @@ const ICONS = {
   rules: '<circle cx="9" cy="9" r="3.200"/><path d="M3 19c.6-3.400 3-5 6-5s5.400 1.600 6 5M15.500 6.200a3 3 0 0 1 0 5.600M17.500 14.400c2 .7 3.200 2.200 3.500 4.600"/>',
   calls: '<path d="M6.500 4h3l1.500 4-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2 4 1.500v3A1.800 1.800 0 0 1 18 19.500 14.500 14.500 0 0 1 4.500 6 1.800 1.800 0 0 1 6.500 4z"/>',
   missed: '<path d="m4 7 7 7 8-8M19 6h-5M19 6v5"/><path d="M5 19c4-2.500 10-2.500 14 0"/>',
+  chat: '<path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 19 17h-7l-4.500 3.500V17H5a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 5z"/><path d="M8 9.500h8M8 12.500h5"/>',
   reports: '<path d="M4.500 20h15M7 16.500v-5M12 16.500v-10M17 16.500v-7"/>',
   mic: '<rect x="9" y="3.500" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>',
   log: '<rect x="4.500" y="4" width="15" height="16" rx="3"/><path d="M8.500 9h7M8.500 12.500h7M8.500 16h4"/>',
@@ -415,7 +442,7 @@ const ico = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || IC
 $("#logout").innerHTML = ico("out") + "<span>Sign out</span>";
 $("#tmissed").insertAdjacentHTML("afterbegin", ico("missed"));
 $("#tmissed").onclick = () => goTab("missed");
-const theme = () => document.documentElement.dataset.theme;
+const theme = () => document.documentElement.dataset.pick;
 $("#themebtn").innerHTML = ico("theme");
 $("#tsearch").onsubmit = (e) => {
   e.preventDefault(); const q = $("#tq").value.trim(); if (!q) return;
@@ -428,7 +455,7 @@ $("#tsearch").onsubmit = (e) => {
   btn.onclick = () => open(menu.classList.contains("hidden"));
   menu.onclick = (e) => {
     const b = e.target.closest("[data-theme-pick]"); if (!b) return;
-    setTheme(b.dataset.themePick);
+    setTheme(b.dataset.themePick); Winter.sync();
     try { localStorage.setItem("theme", b.dataset.themePick); } catch { /* storage blocked */ }
     open(false); btn.focus(); if (tab === "home") render(); // the chart is drawn differently
   };
@@ -450,7 +477,7 @@ setInterval(badgeMissed, 60000);
 
 async function start() {
   try { me = (await api("/api/me")).user; } catch { return; }
-  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
+  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden"); dispatchEvent(new Event("resize"));
   $("#who").innerHTML = `<b>${esc(me.name)}</b><small>${esc(me.role)}</small>`;
   $("#ava").textContent = me.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const own = me.role === "staff"; // staff only get their own calls
@@ -946,7 +973,7 @@ const VIEWS = {
     const RING = [10, 15, 20, 25, 30, 45, 60];
     const on = d.rules.filter((r) => r.enabled).length;
     v.innerHTML = `
-      <div class="card"><div class="row" style="align-items:center;margin:0"><h2 class="grow" style="margin:0">Who answers each number</h2>${admin ? `<button class="btn primary" id="addStaff">+ Add staff</button>` : ""}</div>
+      <div class="card"><div class="row" style="align-items:center;margin:0"><h2 class="grow" style="margin:0">Who answers each number</h2>${admin ? `<button class="btn" id="addMany">+ Add people without a number</button> <button class="btn primary" id="addStaff">+ Add staff</button>` : ""}</div>
         <p class="muted" style="margin:6px 0 0">One card per company number: who answers it, on which phone, and how calls reach them. Adding a person with an extension makes their card by itself (Off). Switch a card <b>On</b> to send that number's customer calls to the people's own phones; <b>Off</b> keeps normal Vonage routing. ${on} of ${d.rules.length} on.</p></div>
       <div class="card" id="fwcard"><h2>Forwarding</h2><div id="fwbody"></div></div>
       <div class="rgrid">${d.rules.map((r, i) => {
@@ -979,9 +1006,9 @@ const VIEWS = {
       }).join("") || `<div class="card muted">No numbers yet. Press <b>+ Add staff</b>, pick their Vonage extension, and a card appears here.</div>`}</div>
       ${(() => {
         const loose = allStaff.filter((x) => !x.extension || x.role === "admin" || !d.rules.some((r) => r.members.some((m) => m.id === x.id)));
-        return loose.length ? `<div class="card" style="margin-top:14px"><h2>People without a number</h2><table><tr><th>Name</th><th>Role</th><th>App username</th><th>Extension</th><th>SIM</th><th></th></tr>
+        return loose.length ? `<div class="card" style="margin-top:14px"><h2>People without a number (${loose.filter((x) => x.active && x.role !== "admin").length})</h2><p class="muted" style="margin:0 0 8px">They can chat and read announcements in the app. When a new number arrives, press <b>Edit or give a number</b> and pick the extension: their waiting page turns into the dial pad by itself.</p><table><tr><th>Name</th><th>Role</th><th>App username</th><th>Extension</th><th>SIM</th><th></th></tr>
           ${loose.map((x) => `<tr class="${x.active ? "" : "muted"}"><td>${esc(x.name)}${x.active ? "" : " (left)"}</td><td>${esc(x.role)}</td><td><code>${esc(x.username)}</code></td><td>${esc(x.extension || "—")}</td><td>${esc(x.mobile || "—")}</td>
-            <td>${admin ? `<button class="btn" data-ed="${x.id}">Edit</button>` : ""}</td></tr>`).join("")}</table></div>` : "";
+            <td style="white-space:nowrap">${admin ? `${x.active && x.role !== "admin" ? `<button class="btn" data-lg="${x.id}">App login</button> ` : ""}<button class="btn" data-ed="${x.id}">${x.extension || x.role === "admin" ? "Edit" : "Edit or give a number"}</button>` : ""}</td></tr>`).join("")}</table></div>` : "";
       })()}`;
     v.querySelectorAll("[data-st]").forEach((sel) => (sel.onchange = async () => {
       try { await api(`/api/staff/${sel.dataset.st}`, { method: "PUT", body: { status: sel.value } }); toast(`Status: ${sel.value.replace("_", " ")}`); VIEWS.rules(v); } catch (e) { toast(e.message, true); }
@@ -989,6 +1016,8 @@ const VIEWS = {
     v.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => staffForm(byId.get(Number(b.dataset.ed)))));
     forwardingCard($("#fwbody", v), fw, () => VIEWS.rules(v));
     const addStaff = $("#addStaff", v); if (addStaff) addStaff.onclick = () => staffForm(null);
+    const many = $("#addMany", v); if (many) many.onclick = manyForm;
+    v.querySelectorAll("[data-lg]").forEach((b) => (b.onclick = () => appLogin({ staff_id: Number(b.dataset.lg) }, !!online.get(Number(b.dataset.lg))?.last_seen)));
     if (!admin) return;
     const save = async (id, body, msg) => {
       try { await api(`/api/routing/${id}`, { method: "PUT", body }); toast(msg); VIEWS.rules(v); }
@@ -1022,6 +1051,58 @@ const VIEWS = {
         if (rm) rm.onclick = () => { li.classList.add("leaving"); setTimeout(() => save(id, { members: ids.filter((x) => x !== sid) }, `${ext}: person removed`), 200); };
       });
     });
+  },
+
+  async chat(v) {
+    const admin = me.role === "admin";
+    let all = false, cur = 0, data = null, chat = null, sig = "";
+    const { people: pp } = await api("/api/app/people");
+    v.innerHTML = `<div class="chat"><div class="card">
+        <div class="cbar"><select id="cw" aria-label="Write to someone"><option value="">Write to someone…</option>${pp.map((p) => `<option value="${p.id}">${esc(p.name)}${p.team ? " · " + esc(p.team) : ""}</option>`).join("")}</select>
+        ${admin ? `<select id="cs" aria-label="Which chats"><option value="">My chats</option><option value="1">Everyone's chats</option></select>` : ""}</div>
+        <div class="list" id="cl"></div></div>
+      <div class="card"><h2 id="ct" style="margin:0"></h2><p class="muted" id="cn" style="margin:4px 0 0"></p><div class="msgs" id="cm"></div><form class="write" id="cf"></form><p class="err" id="ce" style="margin:4px 0 0"></p></div></div>`;
+    const alive = () => tab === "chat" && v.contains($("#cl"));
+    const list = async () => {
+      const own = await api("/api/app/chat"); data = own;
+      const rows = all ? (await api("/api/chats")).chats : own.chats;
+      if (!alive()) return;
+      $("#cl").innerHTML = rows.map((c) => `<button class="ci ${c.id === cur ? "on" : ""}" data-c="${c.id}"><b>${c.kind === "news" ? "📣 " : c.kind === "team" ? "👥 " : ""}${esc(c.name)}</b>${c.unread && c.id !== cur ? `<span class="un">${c.unread}</span>` : `<small>${c.last ? t(c.last.at) : ""}</small>`}<small style="grid-column:1/-1">${c.last ? esc((c.last.mine ? "You" : c.last.from) + ": " + c.last.text) : "No messages yet"}</small></button>`).join("") || `<p class="muted" style="padding:8px">Nobody has written anything yet.</p>`;
+      return rows;
+    };
+    const draw = (c) => {
+      chat = c; let day = "";
+      $("#ct").textContent = c.name;
+      $("#cn").textContent = c.kind === "news" ? "Everyone sees these. Staff can't reply here." : c.kind === "team" ? "Everyone in this team." : c.canWrite ? "Private chat. Admins can read it." : "Private chat of two people. Reading it is noted in the switch log.";
+      const box = $("#cm"), end = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+      box.innerHTML = c.messages.map((m) => {
+        const d = new Date(m.at).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }), head = d === day ? "" : `<div class="cday">${d}</div>`; day = d;
+        return head + `<div class="msg ${m.mine ? "mine" : ""}">${m.mine && !m.team ? "" : `<small>${esc(m.mine ? "" : m.from)}${m.team ? ` ${m.mine ? "" : "· "}only team ${esc(m.team)}` : ""}</small>`}${esc(m.text)}<small>${new Date(m.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}${m.mine && c.kind === "dm" && c.seen >= m.id ? " · seen" : ""}</small></div>`;
+      }).join("") || `<div class="cday">No messages yet</div>`;
+      if (end || sig.split("|")[0] !== String(c.id)) box.scrollTop = box.scrollHeight;
+    };
+    const path = () => (all ? "/api/chats/" : "/api/app/chat/") + cur;
+    const show = async () => {
+      const c = await api(path()); if (!alive() || c.id !== cur) return;
+      const now = `${c.id}|${c.messages.at(-1)?.id}|${c.seen}`; if (now !== sig) draw(c); sig = now;
+    };
+    const open = async (id) => {
+      cur = id; sig = ""; $("#ce").textContent = ""; await show(); await list();
+      $("#cf").innerHTML = chat.canWrite ? `<textarea id="cx" maxlength="2000" rows="1" placeholder="${chat.kind === "news" ? "Write an announcement" : "Write a message"}" aria-label="Message"></textarea>${chat.kind === "news" ? `<select id="cto" aria-label="Who sees it"><option value="">Everyone</option>${data.teams.map((x) => `<option>${esc(x)}</option>`).join("")}</select>` : ""}<button class="btn primary">Send</button>` : "";
+      const x = $("#cx"); if (!x) return;
+      x.focus(); x.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#cf").requestSubmit(); } };
+      x.oninput = () => { x.style.height = "auto"; x.style.height = Math.min(140, x.scrollHeight + 2) + "px"; };
+    };
+    $("#cf").onsubmit = async (e) => {
+      e.preventDefault(); const x = $("#cx"), text = x.value.trim(); if (!text) return;
+      try { await api("/api/app/chat/" + cur, { method: "POST", body: { text, team: $("#cto")?.value || "", nonce: crypto.randomUUID?.() ?? String(Math.random()) } }); x.value = ""; x.style.height = "auto"; $("#ce").textContent = ""; await show(); $("#cm").scrollTop = 1e9; list(); }
+      catch (err) { $("#ce").textContent = err.message; }
+    };
+    $("#cl").onclick = (e) => { const b = e.target.closest("[data-c]"); if (b) open(Number(b.dataset.c)).catch((x) => toast(x.message, true)); };
+    $("#cw").onchange = async (e) => { const id = Number(e.target.value); e.target.value = ""; if (!id) return; all = false; if ($("#cs")) $("#cs").value = ""; try { await open((await api("/api/app/chat/open", { method: "POST", body: { staff_id: id } })).id); } catch (x) { toast(x.message, true); } };
+    if ($("#cs")) $("#cs").onchange = async (e) => { all = !!e.target.value; const rows = await list(); if (rows[0]) open(rows[0].id); };
+    const rows = await list(); if (rows[0]) await open(rows[0].id);
+    timer = setInterval(() => { if (!alive()) return clearInterval(timer); if (!document.hidden) { if (cur) show().catch(() => {}); list().catch(() => {}); } }, 4000);
   },
 
   async calls(v) {
@@ -1339,6 +1420,29 @@ function teamsForm(pp, done) {
   };
   if (!$("#dlg").open) $("#dlg").showModal();
 }
+/** Add many people who have no company number: paste names, get their logins. */
+async function manyForm() {
+  const f = $("#dlgForm"), { teams } = await api("/api/app/chat").catch(() => ({ teams: [] }));
+  f.innerHTML = `<h2>Add people without a number</h2><p class="muted" style="max-width:56ch">Paste the names, one on each line. You can copy a name column straight from Excel, with a mobile number column next to it if you have one.</p>
+    <div class="row"><label style="flex:1">Names<textarea id="mt" rows="9" placeholder="Ravi Kumar&#10;Meena S, 98765 43210"></textarea></label></div>
+    <div class="row"><label>Team<input id="mg" list="mgl" maxlength="40" placeholder="Optional, such as Stores"><datalist id="mgl">${teams.map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label></div>
+    <p class="err" id="fe"></p><div class="row"><button class="btn primary" value="save" id="mb" disabled>Add people</button><button class="btn" value="cancel" formnovalidate>Cancel</button></div>`;
+  const n = () => $("#mt").value.split(/\n/).filter((x) => x.trim()).length;
+  $("#mt").oninput = () => { $("#mb").disabled = !n(); $("#mb").textContent = n() ? `Add ${n()} ${n() === 1 ? "person" : "people"}` : "Add people"; };
+  f.onsubmit = async (e) => {
+    if (e.submitter?.value !== "save") return;
+    e.preventDefault(); $("#mb").disabled = true; $("#mb").textContent = "Adding…";
+    try {
+      const r = await api("/api/people/add", { method: "POST", body: { text: $("#mt").value, team: $("#mg").value } });
+      f.innerHTML = `<h2>${r.added.length} ${r.added.length === 1 ? "person" : "people"} added</h2>${r.added.length ? `<p class="muted" style="max-width:56ch">The passwords are shown only now. Save the list before closing.</p><div class="logins"><table><tr><th>Name</th><th>Username</th><th>Password</th></tr>${r.added.map((x) => `<tr><td>${esc(x.name)}</td><td><code>${esc(x.username)}</code></td><td><code>${esc(x.password)}</code></td></tr>`).join("")}</table></div>` : ""}
+        ${r.skipped.length ? `<details open><summary>${r.skipped.length} not added</summary><div class="logins">${r.skipped.map((x) => `<div class="muted">${esc(x.line)}: ${esc(x.why)}</div>`).join("")}</div></details>` : ""}
+        <div class="row" style="margin-top:12px">${r.added.length ? `<button class="btn primary" type="button" id="ms">Save list for Excel</button>` : ""}<button class="btn" value="ok">Done</button></div>`;
+      f.onsubmit = () => setTimeout(render, 50);
+      if ($("#ms")) $("#ms").onclick = () => saveFile(new Blob(["\uFEFFName,Username,Password\r\n" + r.added.map((x) => [x.name, x.username, x.password].map((c) => `"${String(c).replace(/^([=+@-])/, "'$1").replace(/"/g, '""')}"`).join(",")).join("\r\n")], { type: "text/csv" }), "app-logins.csv");
+    } catch (err) { $("#fe").textContent = err.message; $("#mb").disabled = false; $("#mt").oninput(); }
+  };
+  if (!$("#dlg").open) $("#dlg").showModal();
+}
 /** New app username and password for a person. */
 function appLogin(who, inUse) {
   const f = $("#dlgForm");
@@ -1355,7 +1459,7 @@ function showLogin(ext, username, password, who) {
   const msg = `Kondaas Dialer sign-in\nUsername: ${username}\nPassword: ${password}\n\nOpen the app and enter these. It works on any internet connection. Please don't share them.`;
   f.innerHTML = `<h2>App login for ${esc(who?.name || "ext " + ext)}</h2>
     <p>Username <span class="secret">${esc(username)}</span></p><p>Password <span class="secret">${esc(password)}</span></p>
-    <p class="muted" style="max-width:46ch">The password is shown only now.${who && !who.has_mobile ? " After signing in, the app asks once for their own mobile number and links it to " + esc(who.number) + "." : ""}</p>
+    <p class="muted" style="max-width:46ch">The password is shown only now.${who && !who.has_mobile && who.number ? " After signing in, the app asks once for their own mobile number and links it to " + esc(who.number) + "." : ""}</p>
     <div class="row"><button class="btn primary" type="button" id="cpy">Copy message for them</button><button class="btn" value="ok">Done</button></div>`;
   f.onsubmit = () => { if (who) setTimeout(render, 50); };
   $("#cpy").onclick = async () => {
@@ -1369,6 +1473,47 @@ function showLogin(ext, username, password, who) {
 
 
 // ---------- Sparkly falling cats, each carrying a piece of live data ----------
+/** Winter night: stars, moon, aurora, hills with pines and falling snow, drawn behind the page. */
+const Winter = (() => {
+  let cv, g, W = 0, H = 0, still, raf = 0, last = 0, stars = [], snow = [];
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches, rnd = (a, b) => a + Math.random() * (b - a);
+  const BANDS = [[.20, .30, "126,240,200", .00021, 0], [.27, .24, "120,190,255", .00016, 2.1], [.15, .22, "186,150,255", .00026, 4.2]];
+  let strips = [];
+  function size() {
+    W = innerWidth; H = innerHeight; cv.width = W; cv.height = H;
+    stars = Array.from({ length: Math.round(W * H / 7500) }, () => [rnd(0, W), rnd(0, H * .72), rnd(.4, 1.5), rnd(0, 6.3), rnd(.0006, .002)]);
+    snow = Array.from({ length: Math.min(150, Math.round(W / 10)) }, () => [rnd(0, W), rnd(0, H), rnd(.8, 2.8), rnd(14, 46), rnd(0, 6.3)]);
+    strips = BANDS.map(([, , c]) => { const k = Object.assign(document.createElement("canvas"), { width: 1, height: 128 }), x = k.getContext("2d"), l = x.createLinearGradient(0, 0, 0, 128); l.addColorStop(0, `rgba(${c},0)`); l.addColorStop(.72, `rgba(${c},.34)`); l.addColorStop(.92, `rgba(${c},.5)`); l.addColorStop(1, `rgba(${c},0)`); x.fillStyle = l; x.fillRect(0, 0, 1, 128); return k; });
+    still = Object.assign(document.createElement("canvas"), { width: W, height: H }); const x = still.getContext("2d");
+    const inside = W > 760 && !document.getElementById("app").classList.contains("hidden"), mx = W * (inside ? .51 : .8), my = H * (inside ? .125 : .2), r = Math.max(30, Math.min(W, H) * .055), glow = x.createRadialGradient(mx, my, r * .8, mx, my, r * 6);
+    glow.addColorStop(0, "rgba(255,246,214,.34)"); glow.addColorStop(1, "rgba(255,246,214,0)"); x.fillStyle = glow; x.fillRect(0, 0, W, H);
+    x.fillStyle = "#fdf6dc"; x.beginPath(); x.arc(mx, my, r, 0, 7); x.fill(); x.fillStyle = "#e6dcb8";
+    for (const [a, b, c] of [[-.35, -.25, .2], [.3, .1, .26], [-.1, .45, .15], [.15, -.5, .11]]) { x.beginPath(); x.arc(mx + a * r, my + b * r, c * r, 0, 7); x.fill(); }
+    const hill = (y, amp, f, p) => (q) => H * y + Math.sin(q * f + p) * amp + Math.sin(q * f * 2.3 + p) * amp * .4;
+    const land = (h, c) => { x.fillStyle = c; x.beginPath(); x.moveTo(0, H); for (let q = 0; q <= W + 8; q += 8) x.lineTo(q, h(q)); x.lineTo(W + 8, H); x.fill(); };
+    const pine = (px, py, s, c) => { x.fillStyle = c; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(px, py - s * (1 - i * .24)); x.lineTo(px - s * (.17 + i * .07), py - s * (.52 - i * .24)); x.lineTo(px + s * (.17 + i * .07), py - s * (.52 - i * .24)); x.fill(); } };
+    const h1 = hill(.84, H * .035, .004, 1), h2 = hill(.91, H * .025, .0055, 3);
+    land(h1, "#16264f"); for (let q = 12; q < W; q += rnd(16, 60)) pine(q, h1(q) + 4, rnd(26, 58), "#101c3e");
+    land(h2, "#24386b"); for (let q = 30; q < W; q += rnd(60, 190)) pine(q, h2(q) + 5, rnd(50, 100), "#0b1531");
+  }
+  function frame(ts) {
+    raf = requestAnimationFrame(frame);
+    if (document.hidden || ts - last < 40) return;
+    const dt = Math.min(.1, (ts - last) / 1000); last = ts; g.clearRect(0, 0, W, H);
+    g.fillStyle = "#fff"; for (const s of stars) { g.globalAlpha = .35 + .6 * Math.abs(Math.sin(ts * s[4] + s[3])); g.fillRect(s[0], s[1], s[2], s[2]); }
+    g.globalCompositeOperation = "lighter";
+    BANDS.forEach(([y, h, , sp, ph], b) => { for (let q = 0; q < W; q += 5) { const a = q / W * 5 + ph, w = Math.sin(a + ts * sp) * .055 + Math.sin(a * 2.7 - ts * sp * 1.7) * .02; g.globalAlpha = Math.max(0, .42 + .3 * Math.sin(a * 3.1 + ts * sp * 3) + .18 * Math.sin(q * .09 + ts * .0011)); const hh = H * h * (.8 + .25 * Math.sin(a * 1.9 + ts * sp * 2)); g.drawImage(strips[b], q, H * (y + w + .2) - hh, 6, hh); } });
+    g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.drawImage(still, 0, 0);
+    g.fillStyle = "#fff"; for (const f of snow) { f[1] += f[3] * dt; if (f[1] > H) { f[1] = -4; f[0] = rnd(0, W); } g.globalAlpha = .3 + f[2] / 5; g.beginPath(); g.arc(f[0] + Math.sin(ts * .0008 + f[4]) * 14, f[1], f[2], 0, 7); g.fill(); } g.globalAlpha = 1;
+  }
+  addEventListener("resize", () => { if (cv) size(); });
+  return { sync() {
+    const on = theme() === "winter";
+    if (on && !cv) { cv = Object.assign(document.createElement("canvas"), { id: "winter" }); cv.setAttribute("aria-hidden", "true"); document.body.prepend(cv); g = cv.getContext("2d"); size(); last = 0; raf = requestAnimationFrame(frame); if (reduce) setTimeout(() => cancelAnimationFrame(raf), 120); }
+    if (!on && cv) { cancelAnimationFrame(raf); cv.remove(); cv = null; }
+  } };
+})();
+Winter.sync();
 const Cats = (() => {
   let sky, btn, raf = 0, cats = [], seen = new Set(), on = true, statTimer = 0, lastData = null;
   try { on = localStorage.getItem("cats") !== "off"; } catch { /* storage blocked */ }
