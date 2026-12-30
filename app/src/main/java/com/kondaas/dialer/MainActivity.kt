@@ -28,7 +28,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import org.json.JSONArray
@@ -39,7 +38,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.concurrent.thread
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : SizedActivity() {
 
     private lateinit var store: Store
     private lateinit var content: FrameLayout
@@ -280,7 +279,7 @@ class MainActivity : AppCompatActivity() {
         storyRow.removeAllViews()
         fun one(name: String, face: String, ring: Int?, go: () -> Unit) = storyRow.addView(Ui.vbox(this).apply {
             gravity = Gravity.CENTER_HORIZONTAL; contentDescription = "Story: $name"
-            addView(FrameLayout(context).apply { setPadding(Ui.dp(context, 4), Ui.dp(context, 4), Ui.dp(context, 4), Ui.dp(context, 4)); background = Ui.circle(0).apply { setStroke(Ui.dp(context, 2), ring ?: Pal.line) }; addView(if (ring == null && face == "+") Ui.text(context, "+", 24f, Pal.primary, true).apply { gravity = Gravity.CENTER; background = Ui.circle(Pal.card) } else Ui.avatar(context, face, 48), FrameLayout.LayoutParams(Ui.dp(context, 48), Ui.dp(context, 48))) })
+            addView(FrameLayout(context).apply { setPadding(Ui.dp(context, 4), Ui.dp(context, 4), Ui.dp(context, 4), Ui.dp(context, 4)); background = Ui.circle(0).apply { setStroke(Ui.dp(context, 2), ring ?: Pal.line) }; addView(if (ring == null && face == "+") Ui.text(context, "+", 24f, Pal.primary, true).apply { gravity = Gravity.CENTER; background = Ui.circle(Pal.card) } else Ui.avatar(context, face, 48), FrameLayout.LayoutParams(Ui.dp(context, 48), Ui.dp(context, 48))) }, LinearLayout.LayoutParams(Ui.dp(context, 56), Ui.dp(context, 56)))
             addView(Ui.text(context, name, 11.5f, Pal.muted).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, Ui.dp(context, 3), 0, 0) }, Ui.lp())
             setOnClickListener { go() }
         }, LinearLayout.LayoutParams(Ui.dp(this, 66), ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -1034,8 +1033,13 @@ class MainActivity : AppCompatActivity() {
         }.show()
     }
 
+    private fun pickSize() {
+        val sizes = listOf(.88f to "Small", 1f to "Normal", 1.15f to "Large", 1.3f to "Extra large")
+        AlertDialog.Builder(this).setTitle("Text and button size").setSingleChoiceItems(sizes.map { it.second }.toTypedArray(), sizes.indexOfFirst { it.first == store.size }) { d, i -> d.dismiss(); store.size = sizes[i].first; recreate() }.show()
+    }
+
     private fun settingsMenu() {
-        val items = arrayOf("Theme", "Refresh", "Call test", "Connection check", "App network settings", "Sign out", if (store.instant) "Turn off instant messages" else "Turn on instant messages", "Your status")
+        val items = arrayOf("Theme", "Refresh", "Call test", "Connection check", "App network settings", "Sign out", if (store.instant) "Turn off instant messages" else "Turn on instant messages", "Your status", "Text and button size")
         AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, which ->
             when (which) {
                 0 -> pickTheme()
@@ -1044,6 +1048,7 @@ class MainActivity : AppCompatActivity() {
                 3 -> connectionCheck(this, store.server)
                 6 -> { store.instant = !store.instant; if (store.instant) ChatHub.startService(this) else stopService(Intent(this, ChatService::class.java)); toast(if (store.instant) "Messages arrive at once" else "Messages may arrive 15 minutes late while the app is closed") }
                 7 -> editAbout()
+                8 -> pickSize()
                 4 -> openAppSettings(this)
                 5 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
                     .setPositiveButton("Sign out") { _, _ -> signOut() }.setNegativeButton("Cancel", null).show()
