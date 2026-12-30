@@ -46,7 +46,7 @@ def field(h,v):
 import struct,zlib
 W,H=1200,900; rows=b"".join(b"\0"+b"".join(bytes((120+y//9,170,225)) if y<520 else bytes((50,110+(y%60),70)) for x in range(W)) for y in range(H))
 png=b"\x89PNG\r\n\x1a\n"+b"".join(struct.pack(">I",len(d))+t+d+struct.pack(">I",zlib.crc32(t+d)) for t,d in ((b"IHDR",struct.pack(">IIBBBBB",W,H,8,2,0,0,0)),(b"IDAT",zlib.compress(rows,6)),(b"IEND",b""))); open("/tmp/site.png","wb").write(png)
-go(); time.sleep(12)
+shell("settings put global hide_error_dialogs 1"); shell("am force-stop com.google.android.apps.nexuslauncher"); time.sleep(15); go(); time.sleep(12)
 if "Username" not in texts(): shell("input keyevent 4"); go(); time.sleep(5)
 fill("username",ravi["username"]); fill("password",ravi["password"]); shell("input keyevent 111"); tap("signIn","id"); time.sleep(7)
 rid=[x["id"] for x in get("/api/app/people",mt)["people"] if x["name"]=="Ravi Kumar"][0]
