@@ -125,7 +125,7 @@ class MainActivity : AppCompatActivity() {
         fun has(k: String) = !u.isNull(k) && u.optString(k).isNotBlank()
         if (asking || isFinishing || has("mobile") || !has("vonage_number")) return
         asking = true
-        val field = EditText(this).apply { hint = "10-digit mobile number"; inputType = android.text.InputType.TYPE_CLASS_PHONE; maxLines = 1; setTextColor(Pal.ink); setHintTextColor(Pal.muted) }
+        val field = EditText(this).apply { hint = "10-digit mobile number"; inputType = android.text.InputType.TYPE_CLASS_PHONE; maxLines = 1 }
         val box = FrameLayout(this).apply { setPadding(Ui.dp(context, 22), Ui.dp(context, 8), Ui.dp(context, 22), 0); addView(field) }
         val d = AlertDialog.Builder(this).setTitle("Your mobile number")
             .setMessage("Enter the number of the SIM in this phone. It is asked only once. Customers never see it.")

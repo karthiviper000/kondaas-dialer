@@ -1,7 +1,7 @@
 /** HTTP API for the dashboard and the Android app, plus the dashboard page itself. */
 import dashboardHtml from "../public/index.html" with { type: "text" };
 import { createSession, dropSession, hashPassword, publicStaff, sessionUser, verifyPassword } from "./auth";
-import { LoginError, makeLogin, noteFail, registerMobile, tooMany } from "./appcode";
+import { LoginError, makeLogin, newPassword as newPassword12, noteFail, registerMobile, tooMany } from "./appcode";
 import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
 import { addLog, db, nowIso, type Rule, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
@@ -159,6 +159,7 @@ route("POST", "/api/app/ping", ANY, () => json({ ok: true, at: new Date().toISOS
 route("GET", "/api/live", LEADS, () => json({ calls: engineState.liveCalls, switching: engineState.tracked() }));
 
 // ---------- staff ----------
+const SHORT = "Use 12 or more characters for the password, because the switch is reachable from the internet. Or leave it empty and use the App login button";
 route("GET", "/api/staff", LEADS, () => json((db.query("SELECT * FROM staff ORDER BY name").all() as Staff[]).map(publicStaff)));
 route("POST", "/api/app/mobile", ANY, async (req, _p, u) => {
   try { return json({ user: publicStaff(registerMobile(u!.id, (await body(req)).mobile)) }); }
@@ -171,6 +172,7 @@ route("POST", "/api/app-login", ADMIN, async (req, _p, u) => {
 route("POST", "/api/staff", ADMIN, async (req, _p, u) => {
   const b = await body(req);
   if (!b.name || !b.username) return fail(400, "Name and username are required");
+  if (b.password && String(b.password).length < 12) return fail(400, SHORT);
   const mobile = b.mobile ? toE164(b.mobile) : null;
   if (b.mobile && !mobile) return fail(400, "Mobile number is not valid");
   try {
@@ -203,6 +205,7 @@ route("PUT", "/api/staff/:id", LEADS, async (req, p, u) => {
   if (leadOnly && (s.team !== u!.team || Object.keys(b).some((k) => !["status", "leave_until"].includes(k)))) {
     return fail(403, "Leads can only change status for their own team");
   }
+  if (b.password && String(b.password).length < 12) return fail(400, SHORT);
   const fields: Record<string, unknown> = {};
   for (const k of ["name", "role", "team", "extension", "status", "leave_until", "active", "own_history"]) if (k in b) fields[k] = b[k] === "" ? null : b[k];
   if ("own_history" in fields) fields.own_history = Number(b.own_history) ? 1 : 0;
@@ -512,6 +515,7 @@ route("PUT", "/api/rollout/:ext", ADMIN, async (req, p, u) => {
   const r = db.query("SELECT * FROM rollout WHERE extension = ?").get(p.ext!) as RolloutRow | null;
   if (!r) return fail(404, "Extension not in the list");
   const b = await body(req);
+  if (b.password && String(b.password).length < 12) return fail(400, SHORT);
   const changes: string[] = [];
   let staffId = r.staff_id;
   let newPassword: string | null = null;
@@ -543,7 +547,7 @@ route("PUT", "/api/rollout/:ext", ADMIN, async (req, p, u) => {
       } else {
         if (!sim) return fail(400, "Enter the staff member's SIM number first");
         const username = String(b.username || `ext${r.extension}`).trim().toLowerCase();
-        newPassword = b.password ? String(b.password) : String(Math.floor(100000 + Math.random() * 900000));
+        newPassword = b.password ? String(b.password) : newPassword12();
         const ins = db
           .query("INSERT INTO staff(name, username, password_hash, role, extension, vonage_number, mobile, status) VALUES (?,?,?,?,?,?,?,?)")
           .run(r.name || `Extension ${r.extension}`, username, await hashPassword(newPassword), "staff", r.extension, r.number, seal(sim), "available");
