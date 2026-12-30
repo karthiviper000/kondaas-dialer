@@ -3,7 +3,8 @@ P="com.kondaas.dialer"; O="/tmp/shots"; os.makedirs(O,exist_ok=True)
 def sh(*a): return S.run(["adb",*a],capture_output=True,timeout=90)
 def shell(c): return sh("shell",c).stdout.decode(errors="replace")
 def shot(n): open(f"{O}/{n}.png","wb").write(sh("exec-out","screencap","-p").stdout); print("shot",n,flush=True)
-def dump(): shell("uiautomator dump /sdcard/u.xml"); return shell("cat /sdcard/u.xml")
+import html
+def dump(): shell("uiautomator dump /sdcard/u.xml"); return html.unescape(re.sub("&quot;|&lt;|&gt;|&amp;","",shell("cat /sdcard/u.xml")))
 def tap(t,f="text"):
     for _ in range(5):
         for g in re.findall(r'<node [^>]*>',dump()):
@@ -30,7 +31,7 @@ def at(g): a=list(map(int,re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',g
 def desc(d,long=False):
     for _ in range(4):
         for g in re.findall(r'<node [^>]*>',dump()):
-            if re.search(f'content-desc="{re.escape(d)}',g): x,y=at(g); shell(f"input swipe {x} {y} {x} {y} 900" if long else f"input tap {x} {y}"); time.sleep(1.5); return True
+            if re.search(f'content-desc="{re.escape(d)}'+('"' if d=="Send" else ''),g): x,y=at(g); shell(f"input swipe {x} {y} {x} {y} 900" if long else f"input tap {x} {y}"); time.sleep(1.5); return True
         time.sleep(1)
     print("NO DESC",d,flush=True); return False
 def hold(t):
