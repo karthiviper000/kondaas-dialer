@@ -5,11 +5,10 @@ import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import kotlin.concurrent.thread
 
 /** Username and password, nothing else. The switch address is built into the app; the phone then stays signed in. */
-class LoginActivity : AppCompatActivity() {
+class LoginActivity : SizedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_login)

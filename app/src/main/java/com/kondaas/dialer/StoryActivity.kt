@@ -21,14 +21,13 @@ import android.widget.TextView
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import kotlin.concurrent.thread
 
 /** Stories: a photo, a video or a write-up that everyone at Kondaas can see for one day. Shows them, or makes a new one. */
-class StoryActivity : AppCompatActivity() {
+class StoryActivity : SizedActivity() {
     private lateinit var store: Store
     private val ui = Handler(Looper.getMainLooper())
     private val backs = intArrayOf(0xFF1F6F78.toInt(), 0xFF7A3E9D.toInt(), 0xFFB5483A.toInt(), 0xFF2F5FB3.toInt(), 0xFF3B7D3A.toInt(), 0xFFA8741A.toInt(), 0xFF8C2F5C.toInt(), 0xFF2B2F4A.toInt())

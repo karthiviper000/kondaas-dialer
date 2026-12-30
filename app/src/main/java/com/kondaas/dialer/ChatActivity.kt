@@ -35,7 +35,6 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,7 +46,7 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 /** One chat: private, team, group or announcements. */
-class ChatActivity : AppCompatActivity() {
+class ChatActivity : SizedActivity() {
     private lateinit var store: Store
     private var id = 0
     private var with = 0
@@ -399,7 +398,7 @@ class ChatActivity : AppCompatActivity() {
 }
 
 /** One photo, full screen: pinch or double-tap to zoom. */
-class PhotoActivity : AppCompatActivity() {
+class PhotoActivity : SizedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.BLACK; window.navigationBarColor = Color.BLACK

@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 /** Everything the app keeps on the phone, so calling works with no internet. */
 class Store(context: Context) {
-    val context: Context = context.applicationContext
+    val context: Context = context.applicationContext ?: context
     private val p = context.getSharedPreferences("dialer", Context.MODE_PRIVATE)
 
     /** The company switch, built into the app. Addresses saved by older versions are ignored. */
@@ -59,6 +59,11 @@ class Store(context: Context) {
     var chatSeen: Int
         get() = p.getInt("chatSeen", 0)
         set(v) = p.edit().putInt("chatSeen", v).apply()
+
+    /** Size of text and buttons: 0.88 small, 1 normal, 1.15 large, 1.3 extra large. */
+    var size: Float
+        get() = p.getFloat("size", 1f)
+        set(v) = p.edit().putFloat("size", v).apply()
 
     /** Newest group invitation this phone has notified about. */
     var inviteSeen: Int
