@@ -78,7 +78,8 @@ object Pal {
         val key: String, val label: String,
         val primary: Int, val primaryDark: Int, val accent: Int, val call: Int,
         val bg: Int, val card: Int, val ink: Int, val muted: Int, val line: Int, val keyBg: Int,
-        val snow: Boolean = false, val greeting: String = "",
+        /** Night sky with snow behind the screen. */
+        val snow: Boolean = false,
         /** Header colour; 0 = same as primary. */
         val header: Int = 0,
     )
@@ -94,21 +95,22 @@ object Pal {
             0xFFFBF5F5.toInt(), 0xFFFFFFFF.toInt(), 0xFF1F1212.toInt(), 0xFF7A6363.toInt(), 0xFFF0DEDE.toInt(), 0xFFFFFFFF.toInt()),
         Theme("dark", "Dark", 0xFF14B8A6.toInt(), 0xFF0B1220.toInt(), 0xFFFBBF24.toInt(), 0xFF22C55E.toInt(),
             0xFF0F172A.toInt(), 0xFF1E293B.toInt(), 0xFFF1F5F9.toInt(), 0xFF94A3B8.toInt(), 0xFF334155.toInt(), 0xFF1E293B.toInt()),
-        Theme("christmas", "Christmas", 0xFFB91C1C.toInt(), 0xFF14532D.toInt(), 0xFFFACC15.toInt(), 0xFF15803D.toInt(),
-            0xFFFFF8F0.toInt(), 0xFFFFFFFF.toInt(), 0xFF1C1917.toInt(), 0xFF78716C.toInt(), 0xFFF3E3D3.toInt(), 0xFFFFFDF8.toInt(),
-            snow = true, greeting = "🎄 Merry Christmas"),
+        Theme("winter", "Winter night", 0xFF7EF0C8.toInt(), 0xFF070C20.toInt(), 0xFFFFE7A3.toInt(), 0xFF22B573.toInt(),
+            0xFF0A1330.toInt(), 0xFF141F45.toInt(), 0xFFF0F5FF.toInt(), 0xFFA9B6D8.toInt(), 0xFF2A3866.toInt(), 0xFF1A2752.toInt(),
+            snow = true, header = 0xFF0A1330.toInt()),
     )
 
     var t: Theme = THEMES[0]
         private set
 
     fun load(store: Store) {
-        t = THEMES.firstOrNull { it.key == store.theme } ?: THEMES[0]
+        val k = if (store.theme == "christmas") "winter" else store.theme // Christmas became Winter night
+        t = THEMES.firstOrNull { it.key == k } ?: THEMES[0]
     }
 
     val primary get() = t.primary
     val header get() = if (t.header != 0) t.header else t.primary
-    val dark get() = t.key == "midnight" || t.key == "dark"
+    val dark get() = t.key == "midnight" || t.key == "dark" || t.key == "winter"
     val primaryDark get() = t.primaryDark
     val accent get() = t.accent
     val call get() = t.call
@@ -118,40 +120,4 @@ object Pal {
     val muted get() = t.muted
     val line get() = t.line
     val keyBg get() = t.keyBg
-}
-
-/** Gentle falling snow for the Christmas theme. Cheap: ~40 dots, one redraw per frame while visible. */
-class SnowView(context: Context) : View(context) {
-    private data class Flake(var x: Float, var y: Float, val r: Float, val speed: Float, val drift: Float)
-    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xCCFFFFFF.toInt() }
-    private val flakes = mutableListOf<Flake>()
-    private val rnd = java.util.Random()
-    private var last = 0L
-
-    // Take only the space the header gives; never ask for more (it was filling the whole screen).
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else 0
-        setMeasuredDimension(w, h)
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-        flakes.clear()
-        repeat(40) { flakes += Flake(rnd.nextFloat() * w, rnd.nextFloat() * h, 1.5f + rnd.nextFloat() * 3f, 18f + rnd.nextFloat() * 40f, rnd.nextFloat() * 20f - 10f) }
-    }
-
-    override fun onDraw(canvas: android.graphics.Canvas) {
-        val now = System.nanoTime()
-        val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.05f)
-        last = now
-        for (f in flakes) {
-            f.y += f.speed * dt
-            f.x += f.drift * dt
-            if (f.y > height + 5) { f.y = -5f; f.x = rnd.nextFloat() * width }
-            if (f.x < -5) f.x = width + 5f
-            if (f.x > width + 5) f.x = -5f
-            canvas.drawCircle(f.x, f.y, f.r, paint)
-        }
-        if (isShown) postInvalidateOnAnimation()
-    }
 }

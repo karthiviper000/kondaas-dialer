@@ -3,6 +3,7 @@ package com.kondaas.dialer
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -63,7 +64,7 @@ object Net {
  */
 class Api(private val store: Store) {
 
-    fun request(method: String, path: String, body: JSONObject? = null, timeoutMs: Int = 12000): JSONObject {
+    fun request(method: String, path: String, body: JSONObject? = null, timeoutMs: Int = 12000, background: Boolean = false): JSONObject {
         val conn = URL(store.server + path).openConnection() as HttpURLConnection
         conn.requestMethod = method
         conn.connectTimeout = timeoutMs
@@ -74,6 +75,7 @@ class Api(private val store: Store) {
         conn.setRequestProperty("X-App-Version", BuildConfig.VERSION_NAME)
         conn.setRequestProperty("X-Device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
         conn.setRequestProperty("X-Android", android.os.Build.VERSION.RELEASE)
+        if (background) conn.setRequestProperty("X-Background", "1")
         conn.setRequestProperty("X-Network", Net.kind(store.context))
         if (body != null) {
             conn.doOutput = true
@@ -130,6 +132,17 @@ class Api(private val store: Store) {
     fun setStatus(status: String): JSONObject = request("POST", "/api/app/status", JSONObject().put("status", status))
 
     fun callback(customer: String): JSONObject = request("POST", "/api/app/call", JSONObject().put("customer", customer), 20000)
+
+    fun callColleague(id: Int): JSONObject = request("POST", "/api/app/call", JSONObject().put("staff_id", id), 20000)
+    fun people(): JSONArray = request("GET", "/api/app/people").getJSONArray("people")
+    fun chats(): JSONObject = request("GET", "/api/app/chat")
+    fun openChat(staffId: Int): Int = request("POST", "/api/app/chat/open", JSONObject().put("staff_id", staffId)).getInt("id")
+    fun chat(id: Int, before: Int = 0, after: Int = 0): JSONObject = request("GET", "/api/app/chat/$id?before=$before&after=$after")
+    fun send(id: Int, text: String, nonce: String, team: String = ""): JSONObject =
+        request("POST", "/api/app/chat/$id", JSONObject().put("text", text).put("nonce", nonce).put("team", team))
+    /** Comes back as soon as there is a message newer than `since`, or after `seconds`. */
+    fun waitChat(since: Int, seconds: Int, background: Boolean = false): JSONObject =
+        request("GET", "/api/app/chat/wait?since=$since&seconds=$seconds", null, (seconds + 15) * 1000, background)
 
     /** Sends calls made on the phone to the switch; clears them on success. */
     fun flushLog() {

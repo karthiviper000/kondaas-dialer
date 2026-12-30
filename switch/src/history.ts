@@ -94,6 +94,8 @@ export type HistoryRow = {
   line: string | null; result: string; duration_s: number | null; recordings: { id: string; duration_s: number | null; url: string | null }[];
 };
 
+const ownSims = () => new Map((db.query("SELECT name, mobile FROM staff WHERE mobile IS NOT NULL").all() as Staff[]).map((s) => [last10(s.mobile!), s.name]));
+
 export function history(u: Staff, q: URLSearchParams, limit = 100, offset = 0, teamExts?: string[] | null): { rows: HistoryRow[]; total: number } {
   const w = where(u, q, teamExts);
   const total = (db.query(`SELECT COUNT(*) n ${FROM} WHERE ${w.sql}`).get(...w.args) as { n: number }).n;
@@ -104,16 +106,19 @@ export function history(u: Staff, q: URLSearchParams, limit = 100, offset = 0, t
   ).all(...w.args, limit, offset) as any[];
   const rec = db.query("SELECT id, direction, caller, dialled, duration_s, sharepoint_url FROM recordings WHERE vonage_call_id = ? ORDER BY started_at");
   const old = new Date(Date.now() - 2 * 3600_000).toISOString();
+  const names = u.role === "admin" ? null : ownSims(), me = last10(String(u.mobile ?? "x"));
   const rows = calls.map((c): HistoryRow => {
     const rs = rec.all(c.vonage_call_id) as any[];
     const internal = rs.some((r) => r.direction === "intra_pbx");
     const r0 = rs[0];
     // A recording proves the call was answered, even if the switch never saw it end.
     const result = rs.length ? "answered" : c.result === "in_progress" && c.started_at > old ? "in_progress" : c.result === "answered" || c.result === "missed" ? c.result : "not_connected";
+    const raw = (internal ? r0.dialled : c.customer_number) || (c.direction === "outbound" ? r0?.dialled : r0?.caller) || "", dg = String(raw).replace(/\D/g, "");
+    const mate = names && dg.length >= 10 && last10(dg) !== me ? names.get(last10(dg)) : null; // a colleague's own number stays private
     return {
       id: c.id, started_at: c.started_at, kind: internal ? "internal" : c.direction === "outbound" ? "out" : "in",
-      other: (internal ? r0.dialled : c.customer_number) || (c.direction === "outbound" ? r0?.dialled : r0?.caller) || "",
-      customer_name: c.customer_name, who: c.staff_name ?? c.line_name, line: c.line, result,
+      other: mate ? "" : raw,
+      customer_name: mate ?? c.customer_name, who: c.staff_name ?? c.line_name, line: c.line, result,
       duration_s: c.duration_s ?? (rs.length ? rs.reduce((n, r) => n + (r.duration_s ?? 0), 0) : null),
       recordings: rs.map((r) => ({ id: r.id, duration_s: r.duration_s, url: r.sharepoint_url })),
     };
@@ -130,8 +135,9 @@ export function recordingFor(u: Staff, id: string): { id: string; file: string }
   if (!r) return null;
   const at = new Date(new Date(r.started_at).getTime() + 330 * 60_000).toISOString();
   const other = String(r.customer_number || (r.cdir === "outbound" ? r.dialled : r.caller) || "").replace(/\D/g, "");
+  const mate = u.role !== "admin" && other.length >= 10 && last10(other) !== last10(String(u.mobile ?? "x")) ? ownSims().get(last10(other)) : null;
   const dir = r.direction === "intra_pbx" ? "INTERNAL" : r.cdir === "outbound" ? "OUT" : "IN";
-  return { id: r.id, file: `${at.slice(0, 10)} ${at.slice(11, 19).replace(/:/g, "-")} ${dir} ${other} ${String(r.who ?? "").replace(/[^\p{L}\p{N} _-]/gu, "")}`.trim() + ".mp3" };
+  return { id: r.id, file: `${at.slice(0, 10)} ${at.slice(11, 19).replace(/:/g, "-")} ${dir} ${(mate ?? other).replace(/[^\p{L}\p{N} _-]/gu, "")} ${String(r.who ?? "").replace(/[^\p{L}\p{N} _-]/gu, "")}`.trim() + ".mp3" };
 }
 
 /** People to pick from in the filter: every line that has calls. */

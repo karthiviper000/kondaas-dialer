@@ -2,6 +2,7 @@
 import dashboardHtml from "../public/index.html" with { type: "text" };
 import { createSession, dropSession, hashPassword, publicStaff, sessionUser, verifyPassword } from "./auth";
 import { LoginError, makeLogin, newPassword as newPassword12, noteFail, registerMobile, tooMany } from "./appcode";
+import { addPeople, allChats, ChatError, colleagueNumber, colleagues, listChats, openDm, privateNames, readChat, renameTeamChat, send, teamList, wait } from "./chat";
 import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
 import { addLog, db, nowIso, type Rule, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
@@ -9,7 +10,7 @@ import { ensureRuleForStaff, ruleMembers, setMembers } from "./routing";
 import { dayOverview, notePresence, overview } from "./overview";
 import { forwardingView, removeNoAnswer, setNoAnswer, startForward, stopForward } from "./forwarding";
 import { chooseFolder, connect, disconnect, pushToWorkDrive, retryFailed, saveOptions, wdStatus } from "./workdrive";
-import { extsOf, people, report, saveTeam, teamNames } from "./people";
+import { extsOf, people, report, saveTeam, teamNames, OWNER } from "./people";
 import { didText, last10, mask, sameNumber, toE164 } from "./phone";
 import { history, historyCsv, lineChoices, recordingFor } from "./history";
 import { seal } from "./secret";
@@ -52,7 +53,7 @@ async function placeCallback(staff: Staff, customerRaw: string, source: "callbac
 }
 
 // ---------- tap-to-call, dial-in way: the phone calls its company number, the switch moves it ----------
-function requestDialin(staff: Staff, customerRaw: string) {
+function requestDialin(staff: Staff, customerRaw: string, colleague?: string) {
   const customer = toE164(customerRaw);
   if (!customer) throw new Error("Not a valid customer number");
   if (!staff.mobile) throw new Error("Your mobile number is not set in the dashboard");
@@ -65,7 +66,7 @@ function requestDialin(staff: Staff, customerRaw: string) {
     .run(`tap-${Date.now()}-${staff.id}`, "outbound", customer, staff.id, nowIso(), "requested", "tap");
   addPendingCall({ staffId: staff.id, staffName: staff.name, customer, callerId: staff.vonage_number ?? "", dbId: Number(ins.lastInsertRowid) }, staff.mobile);
   addLog("info", `Tap-to-call: waiting for ${staff.name}'s phone to call ${mask(dial)}, then moving it to ${mask(customer)}`, null, staff.username);
-  return { mode: "dialin", dial, customer };
+  return colleague ? { mode: "dialin", dial, name: colleague } : { mode: "dialin", dial, customer };
 }
 
 function appConfig() {
@@ -76,7 +77,10 @@ function appConfig() {
   };
 }
 
-function customersForApp() {
+/** Customers are only for people who call customers: those with a company number. */
+const seesCustomers = (u: Staff) => !!u.vonage_number || u.role !== "staff";
+function customersForApp(u: Staff) {
+  if (!seesCustomers(u)) return [];
   return db.query("SELECT phone, name FROM customers WHERE name IS NOT NULL ORDER BY name LIMIT 5000").all();
 }
 
@@ -101,7 +105,7 @@ route("POST", "/api/login", null, async (req) => {
   if (kind === "dashboard" && s.role === "staff" && !s.own_history) return fail(403, "Your web page isn't switched on. Use the phone app, or ask your admin to turn on \"My calls\" for you.");
   const token = createSession(s.id, kind);
   addLog("audit", `${kind} sign-in`, null, s.username);
-  return json({ token, user: publicStaff(s), ...(kind === "app" ? { config: appConfig(), customers: customersForApp() } : {}) });
+  return json({ token, user: publicStaff(s), ...(kind === "app" ? { config: appConfig(), customers: customersForApp(s) } : {}) });
 });
 route("POST", "/api/logout", ANY, (req) => (dropSession(req), json({ ok: true })));
 route("GET", "/api/me", ANY, (_r, _p, u) => json({ user: publicStaff(u!) }));
@@ -124,7 +128,7 @@ route("GET", "/api/status", LEADS, () =>
 route("GET", "/api/overview", LEADS, (req) => json(overview(new URL(req.url).searchParams.get("who"))));
 route("GET", "/api/people", LEADS, () => { const list = people(); return json({ people: list, teams: teamNames(list) }); });
 route("PUT", "/api/teams", ADMIN, async (req, _p, u) => {
-  try { saveTeam(await body(req), u!.username); return json({ ok: true }); } catch (e) { return fail(400, String((e as Error).message ?? e)); }
+  try { const b = await body(req); saveTeam(b, u!.username); if (b.was) renameTeamChat(String(b.was), String(b.name)); return json({ ok: true }); } catch (e) { return fail(400, String((e as Error).message ?? e)); }
 });
 route("GET", "/api/report", LEADS, (req) => {
   const q = new URL(req.url).searchParams, iso = (k: string) => { const d = new Date(q.get(k) ?? ""); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
@@ -155,7 +159,7 @@ route("PUT", "/api/workdrive", ADMIN, async (req, _p, u) => { const b = await bo
 route("POST", "/api/workdrive/retry", ADMIN, () => wdTry(() => retryFailed()));
 route("POST", "/api/workdrive/run", ADMIN, () => wdTry(() => pushToWorkDrive()));
 route("DELETE", "/api/workdrive", ADMIN, (_r, _p, u) => wdTry(() => disconnect(u!.username)));
-route("POST", "/api/app/ping", ANY, () => json({ ok: true, at: new Date().toISOString() }));
+route("POST", "/api/app/ping", ANY, (_r, _p, u) => json({ ok: true, at: new Date().toISOString(), number: u!.vonage_number }));
 route("GET", "/api/live", LEADS, () => json({ calls: engineState.liveCalls, switching: engineState.tracked() }));
 
 // ---------- staff ----------
@@ -616,18 +620,12 @@ route("GET", "/api/rollout/export", ADMIN, (_r, _p, u) => {
 });
 
 // ---------- recordings for the app: only the signed-in staff member's own calls ----------
-function ownRecordingsWhere(u: Staff): { sql: string; args: string[] } {
-  const keys: string[] = [];
-  if (u.extension) keys.push(u.extension);
-  for (const n of [u.mobile, u.vonage_number]) if (n) keys.push(last10(n));
-  if (!keys.length) return { sql: "0", args: [] };
-  const parts: string[] = [];
-  const args: string[] = [];
-  for (const k of keys) {
-    parts.push("r.extension = ? OR r.caller LIKE ? OR r.dialled LIKE ?");
-    args.push(k, `%${k}`, `%${k}`);
-  }
-  return { sql: `(${parts.join(" OR ")})`, args };
+// Same rule as the dashboard: whoever took or made the call, else the extension it belongs to. Exact matches only.
+function ownRecordingsWhere(u: Staff): { sql: string; args: (string | number)[] } {
+  return {
+    sql: `r.vonage_call_id IN (SELECT vonage_call_id FROM calls WHERE staff_id = ?${u.extension && u.role !== "admin" ? ` OR ${OWNER} = ?` : ""})`,
+    args: u.extension && u.role !== "admin" ? [u.id, u.extension] : [u.id],
+  };
 }
 
 route("GET", "/api/app/recordings", ANY, (req, _p, u) => {
@@ -638,7 +636,13 @@ route("GET", "/api/app/recordings", ANY, (req, _p, u) => {
        FROM recordings r LEFT JOIN customers cu ON cu.phone = ('+' || REPLACE(REPLACE(CASE WHEN r.direction = 'INBOUND' THEN r.caller ELSE r.dialled END, '+', ''), ' ', ''))
        WHERE ${sql} ORDER BY r.started_at DESC LIMIT 200`,
     )
-    .all(...args);
+    .all(...args) as any[];
+  // A colleague's own SIM number stays private: show the name instead.
+  const names = privateNames(), me = last10(String(u!.mobile ?? "x"));
+  for (const r of rows) for (const k of ["caller", "dialled"]) {
+    const n = String(r[k] ?? "").replace(/\D/g, ""), mate = n.length >= 10 && last10(n) !== me ? names.get(last10(n)) : null;
+    if (mate) { r[k] = mate; r.customer_name = mate; }
+  }
   return json({ recordings: rows });
 });
 
@@ -657,9 +661,30 @@ route("GET", "/api/app/recordings/:id/audio", ANY, async (_req, p, u) => {
   });
 });
 
+// ---------- chat, for the app and for the dashboard (leads and admins) ----------
+const chatty = (f: (req: Request, p: Record<string, string>, u: User) => unknown): Handler => async (req, p, u) => {
+  try { return json(await f(req, p, u!)); }
+  catch (e) { if (e instanceof ChatError) return fail(e.status, e.message); throw e; }
+};
+const qn = (req: Request, k: string) => Math.max(0, Math.floor(Number(new URL(req.url).searchParams.get(k)) || 0));
+route("GET", "/api/app/people", ANY, chatty((_r, _p, u) => ({ people: colleagues(u) })));
+route("GET", "/api/app/chat", ANY, chatty((_r, _p, u) => ({ chats: listChats(u), canAnnounce: u.role !== "staff", teams: u.role !== "staff" ? teamList() : [] })));
+route("GET", "/api/app/chat/wait", ANY, chatty((req, _p, u) => wait(u, qn(req, "since"), Math.min(25, qn(req, "seconds")) * 1000)));
+route("POST", "/api/app/chat/open", ANY, chatty(async (req, _p, u) => ({ id: openDm(u, Number((await body(req)).staff_id)) })));
+route("GET", "/api/app/chat/:id", ANY, chatty((req, p, u) => readChat(u, Number(p.id), { before: qn(req, "before"), after: qn(req, "after") })));
+route("POST", "/api/app/chat/:id", ANY, chatty(async (req, p, u) => { const b = await body(req); return send(u, Number(p.id), b.text, b.nonce, b.team); }));
+route("GET", "/api/chats", ADMIN, chatty(() => ({ chats: allChats() })));
+route("GET", "/api/chats/:id", ADMIN, chatty((req, p, u) => {
+  const r = readChat(u, Number(p.id), { before: qn(req, "before"), after: qn(req, "after") }, true);
+  if (r.kind === "dm" && !qn(req, "after") && !qn(req, "before") && !r.canWrite) addLog("audit", `Opened the private chat of ${r.name}`, null, u.username);
+  return r;
+}));
+route("POST", "/api/people/add", ADMIN, chatty(async (req, _p, u) => addPeople(await body(req), u.username)));
+
 // ---------- Android app ----------
 // ---------- shared contacts: saved from any phone, seen by everyone ----------
 route("POST", "/api/app/customers", ANY, async (req, _p, u) => {
+  if (!seesCustomers(u!)) return fail(403, "Contacts open when you get a company number");
   const b = await body(req);
   const phone = toE164(String(b.phone ?? ""));
   const name = String(b.name ?? "").trim().slice(0, 120);
@@ -674,18 +699,19 @@ route("POST", "/api/app/customers", ANY, async (req, _p, u) => {
      ON CONFLICT(phone) DO UPDATE SET name = excluded.name, last_staff_id = excluded.last_staff_id, updated_at = excluded.updated_at`,
   ).run(phone, name, u!.id, nowIso());
   addLog("audit", before?.name ? `Contact renamed: ${mask(phone)} "${before.name}" -> "${name}"` : `Contact saved: ${mask(phone)} "${name}"`, null, u!.username);
-  return json({ ok: true, phone, name, customers: customersForApp() });
+  return json({ ok: true, phone, name, customers: customersForApp(u!) });
 });
 
 route("DELETE", "/api/app/customers/:phone", ANY, (_r, p, u) => {
+  if (!seesCustomers(u!)) return fail(403, "Contacts open when you get a company number");
   const phone = toE164(decodeURIComponent(p.phone!));
   if (!phone) return fail(400, "Not a valid phone number");
   db.query("UPDATE customers SET name = NULL, updated_at = ? WHERE phone = ?").run(nowIso(), phone);
   addLog("audit", `Contact deleted: ${mask(phone)}`, null, u!.username);
-  return json({ ok: true, customers: customersForApp() });
+  return json({ ok: true, customers: customersForApp(u!) });
 });
 
-route("GET", "/api/app/bootstrap", ANY, (_r, _p, u) => json({ user: publicStaff(u!), config: appConfig(), customers: customersForApp() }));
+route("GET", "/api/app/bootstrap", ANY, (_r, _p, u) => json({ user: publicStaff(u!), config: appConfig(), customers: customersForApp(u!) }));
 route("POST", "/api/app/status", ANY, async (req, _p, u) => {
   const b = await body(req);
   if (!["available", "busy", "on_leave", "offline"].includes(b.status)) return fail(400, "Unknown status");
@@ -695,14 +721,17 @@ route("POST", "/api/app/status", ANY, async (req, _p, u) => {
 });
 route("POST", "/api/app/call", ANY, async (req, _p, u) => {
   const b = await body(req);
-  addLog("info", `Call request from app: ${u!.name} -> ${mask(String(b.customer ?? ""))}`, null, u!.username);
+  addLog("info", `Call request from app: ${u!.name} -> ${b.staff_id ? "a colleague" : mask(String(b.customer ?? ""))}`, null, u!.username);
   if (!config.outbound.allowInternetCallback) {
     addLog("warn", "Call request refused: ALLOW_INTERNET_CALLBACK is not true in .env", null, u!.username);
     return fail(403, "Tap-to-call is turned off on the office switch (ALLOW_INTERNET_CALLBACK=false)");
   }
   try {
-    if (config.outbound.callMode === "dialin") return json(requestDialin(u!, String(b.customer ?? "")));
-    return json(await placeCallback(u!, String(b.customer ?? ""), "callback"));
+    if (!u!.vonage_number && u!.role === "staff") return fail(403, "You don't have a company number yet");
+    const mate = b.staff_id ? colleagueNumber(Number(b.staff_id)) : null, to = mate?.number ?? String(b.customer ?? "");
+    if (config.outbound.callMode === "dialin") return json(requestDialin(u!, to, mate?.name));
+    const c = await placeCallback(u!, to, "callback");
+    return json(mate ? { callId: c.callId, name: mate.name } : c);
   } catch (e) {
     const msg = String(e instanceof Error ? e.message : e);
     addLog("error", `Call request failed: ${msg}`, null, u!.username);
@@ -772,7 +801,7 @@ async function answer(req: Request): Promise<Response> {
         if (!user.own_history) return fail(401, "Your web page was switched off");
         if (!url.pathname.startsWith("/api/history") && !["/api/me", "/api/logout"].includes(url.pathname)) return fail(403, "Not available on your page");
       }
-      if (user.kind === "app") {
+      if (user.kind === "app" && !req.headers.get("x-background")) {
         try { notePresence(user, req, origin(req).ip); } catch { /* never block a call over this */ }
       }
     }

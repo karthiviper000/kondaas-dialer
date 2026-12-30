@@ -12,7 +12,7 @@ class Store(context: Context) {
     /** The company switch, built into the app. Addresses saved by older versions are ignored. */
     val server: String get() = BuildConfig.SWITCH_URL
 
-    /** midnight | kondaas | red | dark | christmas */
+    /** midnight | kondaas | red | dark | winter */
     var theme: String
         get() = p.getString("theme", "midnight") ?: "midnight"
         set(v) = p.edit().putString("theme", v).apply()
@@ -50,6 +50,28 @@ class Store(context: Context) {
         get() = JSONArray(p.getString("recent", "[]") ?: "[]")
         set(v) = p.edit().putString("recent", v.toString()).apply()
 
+    /** Colleagues, for names on calls and the chat list. */
+    var people: JSONArray
+        get() = JSONArray(p.getString("people", "[]") ?: "[]")
+        set(v) = p.edit().putString("people", v.toString()).apply()
+
+    /** Newest chat message this phone has shown or notified about. */
+    var chatSeen: Int
+        get() = p.getInt("chatSeen", 0)
+        set(v) = p.edit().putInt("chatSeen", v).apply()
+
+    /** False while the person waits for a company number: chat works, the dial pad doesn't yet. */
+    val hasNumber: Boolean get() = !user.isNull("vonage_number") && user.optString("vonage_number").isNotBlank()
+
+    /** Name of the colleague this company number belongs to. */
+    fun colleagueName(number: String): String? {
+        val key = Phone.last10(number)
+        if (key.length < 10) return null
+        val list = people
+        for (i in 0 until list.length()) { val o = list.getJSONObject(i); if (!o.isNull("number") && Phone.last10(o.optString("number")) == key) return o.optString("name") }
+        return null
+    }
+
     val signedIn get() = token != null
 
     fun saveSession(json: JSONObject) {
@@ -60,7 +82,7 @@ class Store(context: Context) {
     }
 
     fun signOut() {
-        p.edit().remove("token").remove("user").remove("customers").apply()
+        p.edit().remove("token").remove("user").remove("customers").remove("people").remove("chatSeen").remove("recent").remove("pendingLog").apply()
     }
 
     /** The customer of the last call request, if made in the last 2 minutes. */

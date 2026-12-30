@@ -1,5 +1,5 @@
 /**
- * App sign-ins. IT presses "App login" beside a person (who has a Vonage number) and gets a username and a new
+ * App sign-ins. IT presses "App login" beside a person and gets a username and a new
  * password. After the first sign-in the app asks once for the person's own mobile number and links it here.
  */
 import { randomInt } from "node:crypto";
@@ -32,28 +32,28 @@ export async function makeLogin(who: { staff_id?: unknown; extension?: unknown }
     : db.query("SELECT s.* FROM rollout r JOIN staff s ON s.id = r.staff_id WHERE r.extension = ?").get(String(who.extension ?? ""))) as Staff | null;
   if (s?.role === "admin") throw new LoginError(400, "The admin password is set in the .env file");
   const ext = String(s?.extension ?? who.extension ?? "").trim();
-  if (!ext) throw new LoginError(400, "Choose their Vonage extension first");
+  if (!ext && !s) throw new LoginError(400, "Choose a person first");
   const line = db.query("SELECT name, number FROM rollout WHERE extension = ?").get(ext) as { name: string | null; number: string | null } | null;
   if (!s && !line) throw new LoginError(404, `Extension ${ext} is not in the list`);
   if (s && !s.active) throw new LoginError(400, `${s.name} is marked as left. Make them active first`);
   const number = s?.vonage_number || line?.number;
-  if (!number) throw new LoginError(400, `Extension ${ext} has no company number yet. Add it first`);
+  if (!number && ext) throw new LoginError(400, `Extension ${ext} has no company number yet. Add it first`);
   const password = newPassword(), hash = await hashPassword(password);
   if (!s) {
     let username = `ext${ext}`;
     while (db.query("SELECT 1 FROM staff WHERE username = ?").get(username)) username += "x";
     const r = db.query("INSERT INTO staff(name, username, password_hash, role, extension, vonage_number, status) VALUES (?,?,?,'staff',?,?,'available')")
-      .run(line!.name || `Extension ${ext}`, username, hash, ext, number);
+      .run(line!.name || `Extension ${ext}`, username, hash, ext, number!);
     const id = Number(r.lastInsertRowid);
     db.query("UPDATE rollout SET staff_id = ?, updated_at = ?, updated_by = ? WHERE extension = ?").run(id, nowIso(), actor, ext);
     ensureRuleForStaff(id, actor);
     s = db.query("SELECT * FROM staff WHERE id = ?").get(id) as Staff;
   } else {
-    db.query("UPDATE staff SET password_hash = ?, vonage_number = COALESCE(vonage_number, ?) WHERE id = ?").run(hash, number, s.id);
+    db.query("UPDATE staff SET password_hash = ?, vonage_number = COALESCE(vonage_number, ?) WHERE id = ?").run(hash, number ?? null, s.id);
     db.query("DELETE FROM sessions WHERE staff_id = ?").run(s.id); // the old phone and web page are signed out
   }
-  addLog("audit", `Made a new app login for ${s.name} (ext ${ext})`, null, actor);
-  return { username: s.username, password, name: s.name, extension: ext, number, has_mobile: !!s.mobile };
+  addLog("audit", `Made a new app login for ${s.name}${ext ? ` (ext ${ext})` : ""}`, null, actor);
+  return { username: s.username, password, name: s.name, extension: ext, number: number ?? null, has_mobile: !!s.mobile };
 }
 
 /** The signed-in person tells us their own SIM, once. Changing it later is IT's job (Team & numbers). */

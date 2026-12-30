@@ -32,12 +32,13 @@ class IncomingCallReceiver : BroadcastReceiver() {
             return
         }
 
-        val name = store.customerName(number)
+        val mate = store.colleagueName(number)
+        val name = store.customerName(number) ?: mate
         val companyNumber = store.user.optString("vonage_number")
         val fromCompany = companyNumber.isNotEmpty() && Phone.last10(companyNumber) == Phone.last10(number)
         if (name == null && !fromCompany) return
 
-        val title = if (name != null) "Company call: $name" else "Company call"
+        val title = if (mate != null) "Colleague calling: $mate" else if (name != null) "Company call: $name" else "Company call"
         notify(context, title, number)
         store.addCall(
             JSONObject()
