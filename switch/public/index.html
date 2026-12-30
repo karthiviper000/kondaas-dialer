@@ -8,7 +8,7 @@
 <script>
   function setTheme(name) { const d = document.documentElement.dataset; d.pick = ["violet", "slate", "teal", "winter"].includes(name) ? name : "violet"; d.theme = d.pick === "winter" ? "violet" : d.pick; d.shape = d.theme === "teal" ? "cut" : "soft"; }
   try { setTheme(localStorage.getItem("theme")); } catch { setTheme(); }
-  function setSize(z) { z = [.85, 1, 1.15, 1.3].includes(z) ? z : 1; const h = document.documentElement; h.style.zoom = z === 1 ? "" : z; h.style.setProperty("--z", z); window.zoomNow = z; }
+  function setSize(z) { z = [.85, 1, 1.15, 1.3].includes(z) ? z : 1; const h = document.documentElement; h.style.zoom = z === 1 ? "" : z; h.style.setProperty("--z", z); h.dataset.xl = z > 1.2 ? "1" : ""; window.zoomNow = z; }
   try { setSize(Number(localStorage.getItem("size"))); } catch { setSize(1); }
 </script>
 <style>
@@ -226,6 +226,7 @@
   /* theme button (every theme) */
   .themes { position:relative; } .themes > div { position:absolute; right:0; top:52px; z-index:8; background:var(--pop); border:1px solid var(--line); border-radius:14px; padding:6px; box-shadow:var(--shadow); width:210px; }
   .themes [data-theme-pick] { display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:8px 10px; border:0; border-radius:10px; background:none; color:var(--ink); font:inherit; cursor:pointer; text-align:left; } .themes [data-theme-pick]:hover { background:#ffffff12; } .themes [aria-checked=true] { background:#ffffff14; }
+  @media (max-width:1700px) { html[data-xl="1"] #tlink { display:none !important; } }
   .sizes { display:grid; grid-template-columns:1fr 1fr; gap:6px; border-top:1px solid var(--line); margin-top:6px; padding:8px 2px 2px; } .sizes button { border:1px solid var(--line); background:none; color:var(--ink); border-radius:9px; font:inherit; font-size:13px; min-height:38px; padding:4px 8px; cursor:pointer; } .sizes [aria-pressed=true] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
   .sw { width:34px; height:22px; border-radius:7px; flex:none; border:1px solid #ffffff26; } .sw.teal { background:linear-gradient(110deg,#12141d 45%,#27c4cf 45% 78%,#ff7a3d 78%); } .sw.violet { background:linear-gradient(110deg,#0a090e 45%,#b794ff 45% 78%,#ffc53d 78%); }
   .days, .mins { display:none; }
