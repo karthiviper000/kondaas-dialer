@@ -16,8 +16,8 @@ android {
         applicationId = "com.kondaas.dialer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "4.1"
+        versionCode = 16
+        versionName = "4.2"
         buildConfigField("String", "SWITCH_URL", "\"$switchUrl\"")
         // Unencrypted http only for tests; the real address is https.
         manifestPlaceholders["cleartext"] = switchUrl.startsWith("http://").toString()

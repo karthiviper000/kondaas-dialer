@@ -91,9 +91,11 @@ object ChatHub {
         }
     }
 
+    @Volatile private var callSeen = 0L
     /** Asks once and notifies; used by the service and by the back-up job. */
     fun poll(c: Context, store: Store, seconds: Int) {
-        val r = Api(store).waitChat(store.chatSeen, seconds, background = true, inv = store.inviteSeen)
+        val r = Api(store).waitChat(store.chatSeen, seconds, background = true, inv = store.inviteSeen, call = callSeen)
+        r.optJSONObject("call")?.let { callSeen = it.optLong("id"); CallCard.coming(it) }
         val fresh = r.getInt("last") > store.chatSeen || r.optInt("inv") > store.inviteSeen
         store.chatSeen = maxOf(store.chatSeen, r.getInt("last")); store.inviteSeen = maxOf(store.inviteSeen, r.optInt("inv"))
         if (fresh) notice(c, r)

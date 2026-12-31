@@ -452,12 +452,37 @@ const newest = (u: Staff, since: number) => {
   const w = mine(u);
   return db.query(`SELECT m.*, c.kind, c.name cname FROM messages m JOIN chats c ON c.id = m.chat_id WHERE ${w.sql} AND m.id > ? ORDER BY m.id DESC LIMIT 20`).all(...w.args, since) as (Msg & { kind: string; cname: string | null })[];
 };
+// ---------- who is calling ----------
+/**
+ * When the switch moves a customer's call to a person's SIM, their phone shows the company number: Vonage decides
+ * that and offers no way to show the customer. So the phone's app is told who it is, just before it rings.
+ */
+export type Incoming = { id: number; callId: string; line: string; number: string | null; name: string | null; colleague: boolean; at: string };
+const incoming = new Map<number, Incoming>();
+const RING_MS = 90_000;
+export function setIncoming(staffId: number, callId: string, line: string, caller: string | null) {
+  const digits = String(caller ?? "").replace(/\D/g, ""), mate = digits.length >= 10 ? privateNames().get(last10(digits)) : undefined; // a colleague's own number stays private
+  const c = !mate && caller ? (db.query("SELECT name FROM customers WHERE phone = ? AND name IS NOT NULL AND name != ''").get(toE164(caller) ?? caller) as { name: string } | null) : null;
+  clearIncoming(callId, staffId);
+  counter = Math.max(counter + 1, Date.now());
+  incoming.set(staffId, { id: counter, callId, line, number: mate ? null : digits ? caller : null, name: mate ?? c?.name ?? null, colleague: !!mate, at: nowIso() });
+  for (const [f, id] of [...waiting]) if (id === staffId) f();
+}
+/** The call ended, or rings somebody else now. */
+export function clearIncoming(callId: string, except?: number) {
+  for (const [id, x] of incoming) if (x.callId === callId && id !== except) incoming.delete(id);
+}
+export function incomingFor(u: Staff): Incoming | null {
+  const x = incoming.get(u.id);
+  return x && Date.now() - new Date(x.at).getTime() < RING_MS ? x : null;
+}
+
 /** Answers as soon as there is a message newer than `since`, or (with `rev`) anything else changed; else after `ms`. */
-export async function wait(u: Staff, since: number, ms: number, rev = 0, inv = 0) {
+export async function wait(u: Staff, since: number, ms: number, rev = 0, inv = 0, call = Infinity) {
   const end = Date.now() + ms, mark = () => changed.get(u.id) ?? first;
   const look = () => ({ rows: newest(u, since), asks: invites(u).filter((x) => x.id > inv) });
   let r = look();
-  const enough = () => r.rows.some((m) => m.staff_id !== u.id || rev) || r.asks.length > 0 || (rev > 0 && mark() > rev);
+  const enough = () => r.rows.some((m) => m.staff_id !== u.id || rev) || r.asks.length > 0 || (rev > 0 && mark() > rev) || (incomingFor(u)?.id ?? 0) > call;
   while (!enough() && Date.now() < end && waiting.size < 3000) {
     const woke = await new Promise<boolean>((done) => {
       const f = () => { clearTimeout(t); waiting.delete(f); done(true); };
@@ -476,7 +501,7 @@ export async function wait(u: Staff, since: number, ms: number, rev = 0, inv = 0
   }
   const unread = unreadByChat(u);
   return {
-    last, rev: mark(), inv: Math.max(inv, ...r.asks.map((x) => x.id)), unread: [...unread.values()].reduce((a, b) => a + b, 0) + invites(u).length,
+    call: incomingFor(u), last, rev: mark(), inv: Math.max(inv, ...r.asks.map((x) => x.id)), unread: [...unread.values()].reduce((a, b) => a + b, 0) + invites(u).length,
     // For notifications: only what others wrote and this person has not read.
     news: [
       ...r.asks.map((x) => ({ chat: 0, kind: "invite", title: `${x.by} invites you to a group`, text: x.name as string, name: "" })),

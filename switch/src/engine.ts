@@ -6,6 +6,7 @@
  * With SWITCH_ENABLED=false it only logs what it would do (dry run).
  */
 import { mobileProven } from "./appcode";
+import { clearIncoming, setIncoming } from "./chat";
 import { config } from "./config";
 import { addLog, db, nowIso, type Rule, type Staff } from "./db";
 import { last10, mask, sameNumber, toE164 } from "./phone";
@@ -55,6 +56,9 @@ async function connectPending(c: LiveCall, p: Pending & { tries?: number; firstS
   if (p.tries === 1) mobileProven(p.staffId);
   try {
     const ringing = RINGING.has(String(c.status ?? "").toLowerCase());
+    const mate = allStaff().find((x) => x.id !== p.staffId && x.mobile && last10(x.mobile) === last10(p.customer)); // calling a colleague: tell their phone who it is
+    const caller = mate && allStaff().find((x) => x.id === p.staffId);
+    if (mate) setIncoming(mate.id, c.call_id, p.callerId, caller?.mobile ?? null);
     const how = await vonage.redirect(c.call_id, { type: "pstn", destination: p.customer }, p.callerId || undefined, !ringing);
     tracked.set(c.call_id, {
       callId: c.call_id, dbId: 0, rule: { name: "tap-to-call" } as Rule, customer: p.customer, tried: [p.staffId],
@@ -242,9 +246,12 @@ async function ring(t: Tracked, x: Target, reason: string) {
       ruleMembers(t.rule.id).find((m) => m.extension === t.rule.match_number && m.vonage_number)?.vonage_number ||
       x.staff?.vonage_number || "";
     if (!company) addLog("warn", `${t.rule.name}: no company number known for ext ${t.rule.match_number}; moving without "from"`, { callId: t.callId });
+    if (x.staff && x.type === "pstn") setIncoming(x.staff.id, t.callId, company, t.customer); // before the move, so the app knows before the phone rings
+    else clearIncoming(t.callId);
     const how = await vonage.redirect(t.callId, { type: x.type, destination: x.destination }, company || undefined);
     addLog("switch", `${t.rule.name}: call from ${mask(t.customer)} → ${where}: ${reason} [${how}]`, { callId: t.callId });
   } catch (e) {
+    clearIncoming(t.callId);
     addLog("error", `Redirect to ${x.name} failed: ${e}`, { callId: t.callId });
     t.redirectedAt = 0; // try the next person on the next poll
   }
@@ -394,6 +401,7 @@ export async function pollOnce() {
 
   for (const t of [...tracked.values()]) {
     if (!seen.has(t.callId)) {
+      clearIncoming(t.callId);
       if (t.dbId) finalize(t);
       else tracked.delete(t.callId);
     }

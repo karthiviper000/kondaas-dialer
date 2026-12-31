@@ -161,8 +161,8 @@ class Api(private val store: Store) {
         return id
     }
     /** Comes back as soon as there is a message newer than `since`, or after `seconds`. */
-    fun waitChat(since: Int, seconds: Int, background: Boolean = false, rev: Long = 0, inv: Int = 0): JSONObject =
-        request("GET", "/api/app/chat/wait?since=$since&seconds=$seconds&rev=$rev&inv=$inv", null, (seconds + 15) * 1000, background)
+    fun waitChat(since: Int, seconds: Int, background: Boolean = false, rev: Long = 0, inv: Int = 0, call: Long = -1): JSONObject =
+        request("GET", "/api/app/chat/wait?since=$since&seconds=$seconds&rev=$rev&inv=$inv" + if (call >= 0) "&call=$call" else "", null, (seconds + 15) * 1000, background)
 
     /** Sends calls made on the phone to the switch; clears them on success. */
     fun flushLog() {

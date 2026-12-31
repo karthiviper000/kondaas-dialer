@@ -2,7 +2,7 @@
 import dashboardHtml from "../public/index.html" with { type: "text" };
 import { createSession, dropSession, hashPassword, publicStaff, sessionUser, verifyPassword } from "./auth";
 import { LoginError, makeLogin, newPassword as newPassword12, noteFail, registerMobile, tooMany } from "./appcode";
-import { addPeople, addStory, allChats, answerInvite, ChatError, colleagueNumber, colleagues, download, gotMedia, groupInfo, invite, invites, leaveGroup, listChats, listStories, makeGroup, messageInfo, openDm, privateNames, react, readChat, removeMessage, removeStory, renameGroup, renameTeamChat, seeStory, send, setAbout, setThumb, teamList, upload, wait } from "./chat";
+import { addPeople, addStory, allChats, answerInvite, ChatError, colleagueNumber, colleagues, download, gotMedia, groupInfo, incomingFor, invite, invites, leaveGroup, listChats, listStories, makeGroup, messageInfo, openDm, privateNames, react, readChat, removeMessage, removeStory, renameGroup, renameTeamChat, seeStory, send, setAbout, setThumb, teamList, upload, wait } from "./chat";
 import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
 import { addLog, db, nowIso, type Rule, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
@@ -669,7 +669,8 @@ const chatty = (f: (req: Request, p: Record<string, string>, u: User) => unknown
 const qn = (req: Request, k: string) => Math.max(0, Math.floor(Number(new URL(req.url).searchParams.get(k)) || 0));
 route("GET", "/api/app/people", ANY, chatty((_r, _p, u) => ({ people: colleagues(u) })));
 route("GET", "/api/app/chat", ANY, chatty((_r, _p, u) => ({ chats: listChats(u), invites: invites(u), about: (u as any).about ?? null, canAnnounce: u.role !== "staff", teams: u.role !== "staff" ? teamList() : [] })));
-route("GET", "/api/app/chat/wait", ANY, chatty((req, _p, u) => wait(u, qn(req, "since"), Math.min(110, qn(req, "seconds")) * 1000, qn(req, "rev"), qn(req, "inv"))));
+route("GET", "/api/app/chat/wait", ANY, chatty((req, _p, u) => wait(u, qn(req, "since"), Math.min(110, qn(req, "seconds")) * 1000, qn(req, "rev"), qn(req, "inv"), new URL(req.url).searchParams.has("call") ? qn(req, "call") : Infinity)));
+route("GET", "/api/app/incoming", ANY, chatty((_r, _p, u) => ({ call: incomingFor(u) })));
 route("POST", "/api/app/chat/open", ANY, chatty(async (req, _p, u) => ({ id: openDm(u, Number((await body(req)).staff_id)) })));
 route("GET", "/api/app/chat/:id", ANY, chatty((req, p, u) => readChat(u, Number(p.id), { before: qn(req, "before"), after: qn(req, "after") })));
 route("POST", "/api/app/chat/:id", ANY, chatty(async (req, p, u) => { const b = await body(req); return send(u, Number(p.id), b.text, b.nonce, b.team, { media: b.media, reply: b.reply }); }));
@@ -762,6 +763,7 @@ route("POST", "/api/app/calllog", ANY, async (req, _p, u) => {
   for (const x of entries) {
     const customer = toE164(String(x.customer ?? ""));
     if (!customer || !x.startedAt) continue;
+    if (x.direction === "inbound" && x.method === "switch") continue; // the switch moved that call itself and has the full record
     db.query(
       "INSERT OR IGNORE INTO calls(vonage_call_id, direction, customer_number, staff_id, started_at, duration_s, result, source) VALUES (?,?,?,?,?,?,?,?)",
     ).run(`app-${u!.id}-${x.startedAt}`, x.direction === "inbound" ? "inbound" : "outbound", customer, u!.id, x.startedAt, Number(x.durationS ?? 0), x.result ?? "answered", x.method ?? "dial_through");
