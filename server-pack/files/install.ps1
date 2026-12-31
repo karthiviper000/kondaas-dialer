@@ -8,6 +8,32 @@ $dir = Join-Path $Root 'switch'
 $db = Join-Path (Join-Path $dir 'switch-data') 'switch.db'
 function Newest($folder) { (Get-ChildItem -LiteralPath (Join-Path $folder 'switch-data') -File -Filter 'switch.db*' | Where-Object { $_.Name -notlike '*-shm' } | Sort-Object LastWriteTime | Select-Object -Last 1).LastWriteTime }
 
+# A real try: also catches ports that Windows itself keeps reserved.
+function Port-Free($p) {
+  $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Any), $p
+  try { $l.ExclusiveAddressUse = $true; $l.Start(); return $true } catch { return $false } finally { $l.Stop() }
+}
+function Port-User($p) {
+  $n = ''
+  $c = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($c) { $n = (Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue).ProcessName }
+  if ($n) { $n } else { 'another program' }
+}
+# The port this switch used before if it is free, else the first free one. The phones never see it.
+function Choose-Port($wanted) {
+  if (Port-Free $wanted) { return $wanted }
+  Write-Host "Port $wanted is used by $(Port-User $wanted). That program can stay as it is." -ForegroundColor Yellow
+  $best = @(8090, 8095, 8181, 8787, 18080, 28080, 38080) | Where-Object { $_ -ne $wanted -and (Port-Free $_) } | Select-Object -First 1
+  while ($true) {
+    $a = (Read-Host "Press Enter to use port $best, or type another number").Trim()
+    if (-not $a) { if ($best) { return $best }; continue }
+    $n = 0
+    if (-not [int]::TryParse($a, [ref]$n) -or $n -lt 1024 -or $n -gt 65535) { Write-Host 'Type a number from 1024 to 65535.'; continue }
+    if (Port-Free $n) { return $n }
+    Write-Host "Port $n is used by $(Port-User $n)."
+  }
+}
+
 try {
   Say '[1] Checking this server'
   $os = [Environment]::OSVersion.Version
@@ -19,8 +45,6 @@ try {
   $free = (Get-PSDrive -Name ($Root.Substring(0, 1)) -ErrorAction SilentlyContinue).Free
   if ($free -and $free -lt 5GB) { Write-Host ('Only {0:N1} GB is free on this drive. 5 GB or more is better.' -f ($free / 1GB)) -ForegroundColor Yellow }
   Stop-Switch
-  $busy = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($busy) { throw "Port $port is used by another program on this server ($((Get-Process -Id $busy.OwningProcess -ErrorAction SilentlyContinue).ProcessName)). Close or move that program first." }
   $takeData = $moved
   if ($moved -and $there) {
     if ((Newest $data) -gt (Newest $dir)) { $takeData = Yes 'The switch is already on this server, but my-data is newer. Use my-data? (the data here is kept in a side folder)' } else { $takeData = $false }
@@ -54,6 +78,11 @@ try {
   }
 
   Say '[3] Starting the switch'
+  $lines = [IO.File]::ReadAllLines($envFile); $had = 0
+  foreach ($l in $lines) { if ($l -match '^\s*SWITCH_PORT\s*=\s*["'']?(\d+)') { $had = [int]$Matches[1] } }
+  $port = Choose-Port $(if ($had) { $had } else { 8080 })
+  if ($port -ne $had) { [IO.File]::WriteAllLines($envFile, [string[]](@($lines | Where-Object { $_ -notmatch '^\s*SWITCH_PORT\s*=' }) + "SWITCH_PORT=$port")) }
+  Write-Host "Using port $port."
   powercfg /change standby-timeout-ac 0
   powercfg /change hibernate-timeout-ac 0
   # A built-in Windows account with few rights: nobody has to be signed in, and no password can expire.

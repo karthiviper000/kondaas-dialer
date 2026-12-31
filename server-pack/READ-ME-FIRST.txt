@@ -16,6 +16,10 @@ Steps
 
 The phones keep the same address, so staff install nothing and stay signed in.
 
+Port
+  The switch uses port 8080. If another program on the server has it, the installer suggests a free one:
+  press Enter. The phones and the web address do not change.
+
 If something goes wrong
   On the server run C:\KondaasDialer\switch\RESTART-SWITCH.bat and press S.
   Then on the old PC run UNDO-ON-OLD-PC.bat.
