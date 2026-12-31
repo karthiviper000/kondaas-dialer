@@ -731,7 +731,7 @@ class MainActivity : SizedActivity() {
             val inbound = o.optString("direction") == "inbound"
             val num = o.optString("customer")
             val who = store.customerName(num) ?: o.optString("name").ifEmpty { pretty(num) }
-            personRow(row, who, (if (inbound) "Incoming · " else "Outgoing · ") + ago(o.optString("startedAt")), if (inbound) R.drawable.ic_in else R.drawable.ic_out) {
+            personRow(row, who, (if (who == pretty(num)) "" else pretty(num) + " · ") + (if (inbound) "Incoming · " else "Outgoing · ") + ago(o.optString("startedAt")), if (inbound) R.drawable.ic_in else R.drawable.ic_out) {
                 startCall(num, who)
             }
             row.setOnLongClickListener { editContact(num, store.customerName(num) ?: ""); true }
