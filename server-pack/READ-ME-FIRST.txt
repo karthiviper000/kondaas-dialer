@@ -1,0 +1,31 @@
+KONDAAS DIALER: MOVE THE CALL SWITCH TO A SERVER
+Switch v5.1, phone app v4.1
+
+You need
+  - A Windows server: Windows Server 2019 or newer, or Windows 10/11, 64-bit, always on, with internet
+  - The Tailscale account you used on the old PC
+  - A quiet time. Calls are not switched between step 1 and step 3, about 15 minutes.
+
+Steps
+  1. OLD PC:  unzip this pack and double-click  1-RUN-ON-OLD-PC.bat
+              It stops the switch there and puts your settings and data in the folder my-data.
+  2. Copy the whole unzipped folder to the server (USB stick or office share).
+  3. SERVER:  double-click  2-RUN-ON-SERVER.bat
+              It installs everything in C:\KondaasDialer and starts it. Sign in to Tailscale when it asks.
+  4. Test one call from a phone with Wi-Fi off.
+
+The phones keep the same address, so staff install nothing and stay signed in.
+
+If something goes wrong
+  On the server run C:\KondaasDialer\switch\RESTART-SWITCH.bat and press S.
+  Then on the old PC run UNDO-ON-OLD-PC.bat.
+  Never let the old PC and the server run at the same time: both would move your calls.
+
+What is in here
+  app\      the phone app, for new staff
+  files\    the program and the scripts
+  source\   the program code of the switch and the app
+
+my-data (made in step 1) holds passwords, staff numbers and call records. Do not mail it or put it in chat.
+Keep a safe copy of  number-key.txt  from it: without it the staff mobile numbers cannot be read.
+The key that signs the phone app is not in this pack. It stays in D:\KondaasDialer\signing on the old PC.

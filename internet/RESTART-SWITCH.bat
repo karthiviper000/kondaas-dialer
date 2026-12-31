@@ -7,11 +7,18 @@ if %errorlevel% neq 0 (
 )
 choice /c RSC /n /m "Press R to restart the switch, S to stop it, C to cancel: "
 if errorlevel 3 exit /b
-set "WHAT=restarted"
-if errorlevel 2 set "WHAT=stopped"
+if errorlevel 2 goto stop
+schtasks /change /tn "Kondaas Dialer Switch" /enable >nul 2>&1
 schtasks /end /tn "Kondaas Dialer Switch" >nul 2>&1
 taskkill /f /im dialer-switch.exe >nul 2>&1
-if "%WHAT%"=="restarted" schtasks /run /tn "Kondaas Dialer Switch"
-echo The switch is %WHAT%.
-if "%WHAT%"=="stopped" echo It starts again when this PC restarts, or when you press R here.
+ping -n 3 127.0.0.1 >nul
+schtasks /run /tn "Kondaas Dialer Switch"
+echo The switch is restarted.
+pause
+exit /b
+:stop
+schtasks /change /tn "Kondaas Dialer Switch" /disable >nul 2>&1
+schtasks /end /tn "Kondaas Dialer Switch" >nul 2>&1
+taskkill /f /im dialer-switch.exe >nul 2>&1
+echo The switch is stopped. It stays off until you press R here.
 pause
