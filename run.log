@@ -1,0 +1,27 @@
+Performing Streamed Install
+Success
+
+rule: [(1, '502', 0, 'desk_first')]
+ask: ['KONDAAS', '  Dialer', 'Ravi Kumar · +91 80000 00502 · v4.2', '● Available']
+shot 1_ask
+NOT FOUND Continue
+system page: ['KONDAAS', '  Dialer', 'Ravi Kumar · +91 80000 00502 · v4.2', '● Available', 'Enter number', '1', '2', 'ABC']
+shot 2_system
+shot 3_home
+3_home windows: 1 | notif: ['63796 53963 · Ravi Textiles', 'Customer calling your company number 80000 00502']
+put: {"state":"active","from":{"type":"pstn","destination":"918000000502"},"to":{"type":"pstn","destination":"919000011111"}}
+
+card gone: 0
+shot 4_locked
+4_locked windows: 1 | notif: ['63796 53963 · Ravi Textiles', 'Customer calling your company number 80000 00502']
+shot 5_answer
+5_answer windows: 1 | notif: ['63796 53963 · Ravi Textiles', 'Customer calling your company number 80000 00502']
+shot 6_talking
+shot 7_nopermission
+7_nopermission windows: 0 | notif: ['63796 53963 · Ravi Textiles', 'Customer calling your company number 80000 00502']
+shot 8_personal
+personal windows: 0
+shot 9_recent
+recent: ['R', 'Ravi Textiles', ' Incoming · just now', 'R', 'Ravi Textiles', ' Incoming · just now', 'R', 'Ravi Textiles', ' Incoming · 1 min ago', 'R']
+log: ['Call from +••••••••3963 ended: missed', 'Ext 502: call from +••••••••3963 → Ravi Kumar (+••••••••1111): next in the list (1 of 1) [direct+callerid]', 'Ext 502: incoming call from +••••••••3963 (8000000502)', 'Call from +••••••••3963 ended: missed', 'Ext 502: call from +••••••••3963 → Ravi Kumar (+••••••••1111): next in the list (1 of 1) [direct+callerid]', 'Ext 502: incoming call from +••••••••3963 (8000000502)', 'Call from +••••••••3963 ended: missed', 'Ext 502: call from +••••••••3963 → Ravi Kumar (+••••••••1111): next in the list (1 of 1) [direct+callerid]', 'Ext 502: incoming call from +••••••••3963 (8000000502)', 'Call from +••••••••3963 ended: missed', 'Ext 502: call from +••••••••3963 → Ravi Kumar (+••••••••1111): next in the list (1 of 1) [direct+callerid]', 'Ext 502: incoming call from +••••••••3963 (8000000502)']
+inbound rows: [('+916379653963', 'missed', 'switch'), ('+916379653963', 'missed', 'switch'), ('+916379653963', 'missed', 'switch'), ('+916379653963', 'missed', 'switch')]
