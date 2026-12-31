@@ -993,7 +993,7 @@ const VIEWS = {
     const RING = [10, 15, 20, 25, 30, 45, 60];
     const on = d.rules.filter((r) => r.enabled).length;
     v.innerHTML = `
-      <div class="card"><div class="row" style="align-items:center;margin:0"><h2 class="grow" style="margin:0">Who answers each number</h2>${admin ? `<button class="btn" id="addMany">+ Add people without a number</button> <button class="btn primary" id="addStaff">+ Add staff</button>` : ""}</div>
+      <div class="card"><div class="row" style="align-items:center;margin:0"><h2 class="grow" style="margin:0">Who answers each number</h2>${admin ? `<button class="btn" id="vfirst">Calls to Vonage-only users</button> <button class="btn" id="addMany">+ Add people without a number</button> <button class="btn primary" id="addStaff">+ Add staff</button>` : ""}</div>
         <p class="muted" style="margin:6px 0 0">One card per company number: who answers it, on which phone, and how calls reach them. Adding a person with an extension makes their card by itself (Off). Switch a card <b>On</b> to send that number's customer calls to the people's own phones; <b>Off</b> keeps normal Vonage routing. ${on} of ${d.rules.length} on.</p></div>
       <div class="card" id="fwcard"><h2>Forwarding</h2><div id="fwbody"></div></div>
       <div class="rgrid">${d.rules.map((r, i) => {
@@ -1036,6 +1036,7 @@ const VIEWS = {
     v.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => staffForm(byId.get(Number(b.dataset.ed)))));
     forwardingCard($("#fwbody", v), fw, () => VIEWS.rules(v));
     const addStaff = $("#addStaff", v); if (addStaff) addStaff.onclick = () => staffForm(null);
+    const vf = $("#vfirst", v); if (vf) vf.onclick = () => vonageOnly().catch((e) => toast(e.message, true));
     const many = $("#addMany", v); if (many) many.onclick = manyForm;
     v.querySelectorAll("[data-lg]").forEach((b) => (b.onclick = () => appLogin({ staff_id: Number(b.dataset.lg) }, !!online.get(Number(b.dataset.lg))?.last_seen)));
     if (!admin) return;
@@ -1492,6 +1493,24 @@ function teamsForm(pp, done) {
     } catch (err) { $("#fe").textContent = err.message; }
   };
   if (!$("#dlg").open) $("#dlg").showModal();
+}
+/** Try, and then switch on, the way of calling Vonage-only users that hides the caller's own number. */
+async function vonageOnly() {
+  const [st, staff, lines] = await Promise.all([api("/api/company-first"), api("/api/staff"), api("/api/rollout")]);
+  const app = staff.filter((s) => s.active && s.mobile && s.extension && s.vonage_number), used = new Set(staff.filter((s) => s.active && s.mobile).map((s) => s.extension)), only = (lines.rows || lines).filter((l) => l.number && !used.has(l.extension));
+  dialog(`<h2>Calls to Vonage-only users</h2><p class="muted" style="max-width:60ch">People who only use the Vonage app see the caller's own mobile number. This way of calling hides it: their Vonage app rings first, and when they answer, the caller's phone rings.</p>
+    <p style="margin:12px 0 4px"><b>1. Test it</b></p><div class="row"><label style="flex:1">Caller, with our app<select id="v1">${app.map((s) => `<option value="${s.id}">${esc(s.name)} (${esc(s.extension)})</option>`).join("")}</select></label><label style="flex:1">Person with the Vonage app<select id="v2">${only.map((l) => `<option value="${esc(l.extension)}">${esc(l.name || "Extension")} (${esc(l.extension)})</option>`).join("")}</select></label></div>
+    <button class="btn primary" type="button" id="vt">Start test call</button><div class="logins" id="vr" style="max-width:64ch;margin-top:10px" aria-live="polite"></div>
+    <p style="margin:14px 0 4px"><b>2. Use it</b></p><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="von" ${st.on ? "checked" : ""}> Use this for all app calls to Vonage-only users</label><p class="muted" style="max-width:60ch;margin-top:4px">Turn it on only after a test where both people could talk and saw a company number.</p>`);
+  const f = $("#dlgForm"), open = () => $("#dlg").open && f.contains($("#vr"));
+  const draw = (r) => { if (!r || !open()) return; $("#vr").innerHTML = `<p><b>${r.moved && r.result === "running" ? "Connected to the caller's phone" : { running: "Calling…", ok: "The call went through", failed: "It didn't work" }[r.result]}</b> <span class="muted">${esc(r.from)} to ${esc(r.to)}</span></p>${r.trace.map((x) => `<div class="muted" style="font-size:12.5px">${x.s}s · ${esc(x.text)}</div>`).join("")}<button class="btn" type="button" id="vc" style="margin-top:8px">Copy result</button>`; $("#vc").onclick = async () => { try { await navigator.clipboard.writeText(r.trace.map((x) => `${x.s}s ${x.text}`).join("\n")); $("#vc").textContent = "Copied"; } catch { toast("Select the text and copy it", true); } }; };
+  draw(st.last);
+  $("#vt").onclick = async () => {
+    $("#vt").disabled = true; $("#fe").textContent = "";
+    try { let s = await api("/api/company-first/try", { method: "POST", body: { staff_id: Number($("#v1").value), extension: $("#v2").value } }); draw(s.last); while (open() && !s.last.done) { await new Promise((ok) => setTimeout(ok, 1200)); s = await api("/api/company-first"); draw(s.last); } }
+    catch (e) { $("#fe").textContent = e.message; } finally { if (open()) $("#vt").disabled = false; }
+  };
+  $("#von").onchange = async (e) => { try { await api("/api/company-first", { method: "PUT", body: { on: e.target.checked } }); toast(e.target.checked ? "On for everyone" : "Off"); } catch (x) { e.target.checked = !e.target.checked; toast(x.message, true); } };
 }
 /** Add many people who have no company number: paste names, get their logins. */
 async function manyForm() {

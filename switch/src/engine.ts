@@ -7,6 +7,7 @@
  */
 import { mobileProven } from "./appcode";
 import { clearIncoming, setIncoming } from "./chat";
+import { companyFirstBusy, companyFirstEnd, companyFirstTick } from "./companyfirst";
 import { config } from "./config";
 import { addLog, db, nowIso, type Rule, type Staff } from "./db";
 import { last10, mask, sameNumber, toE164 } from "./phone";
@@ -297,6 +298,7 @@ export async function pollOnce() {
     seen.add(c.call_id);
     const status = String(c.status ?? "").toLowerCase();
     const t = tracked.get(c.call_id);
+    if (!t && (await companyFirstTick(c))) continue;
 
     // A staff phone calling in right after a tap in the app: move it to the customer. Staff-initiated,
     // so this runs even in dry run (SWITCH_ENABLED only covers customers calling in).
@@ -399,6 +401,7 @@ export async function pollOnce() {
     }
   }
 
+  await companyFirstEnd(seen);
   for (const t of [...tracked.values()]) {
     if (!seen.has(t.callId)) {
       clearIncoming(t.callId);
@@ -428,7 +431,7 @@ export function startEngine() {
       if (errors === 1 || errors % 40 === 0) addLog("error", `Polling Vonage failed: ${e}`);
     }
     // While a tap-to-call is waiting, look 3x a second so the staff call is moved the moment it appears.
-    const every = pending.size ? Math.min(300, config.switching.pollMs) : config.switching.pollMs;
+    const every = pending.size || companyFirstBusy() ? Math.min(300, config.switching.pollMs) : config.switching.pollMs;
     setTimeout(loop, errors ? Math.min(30_000, config.switching.pollMs * 2 ** Math.min(errors, 5)) : every);
   };
   loop();

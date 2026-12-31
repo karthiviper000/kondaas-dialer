@@ -3,6 +3,7 @@ import dashboardHtml from "../public/index.html" with { type: "text" };
 import { createSession, dropSession, hashPassword, publicStaff, sessionUser, verifyPassword } from "./auth";
 import { LoginError, makeLogin, newPassword as newPassword12, noteFail, registerMobile, tooMany } from "./appcode";
 import { addPeople, addStory, allChats, answerInvite, ChatError, colleagueNumber, colleagues, download, gotMedia, groupInfo, incomingFor, invite, invites, leaveGroup, listChats, listStories, makeGroup, messageInfo, openDm, privateNames, react, readChat, removeMessage, removeStory, renameGroup, renameTeamChat, seeStory, send, setAbout, setThumb, teamList, upload, wait } from "./chat";
+import { companyFirstOn, companyFirstState, companyLine, lineOf, setCompanyFirst, simBehind, startCompanyFirst } from "./companyfirst";
 import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
 import { addLog, db, nowIso, type Rule, type Staff } from "./db";
 import { addPendingCall, engineState } from "./engine";
@@ -144,6 +145,14 @@ const wdTry = async (f: () => Promise<unknown> | unknown) => {
   try { await f(); return json(wdStatus()); } catch (e) { return fail(400, String(e instanceof Error ? e.message : e)); }
 };
 route("GET", "/api/workdrive", ADMIN, () => json(wdStatus()));
+route("GET", "/api/company-first", ADMIN, () => json(companyFirstState()));
+route("PUT", "/api/company-first", ADMIN, async (req, _p, u) => { setCompanyFirst(!!(await body(req)).on, u!.username); return json(companyFirstState()); });
+route("POST", "/api/company-first/try", ADMIN, async (req) => {
+  const b = await body(req), s = db.query("SELECT * FROM staff WHERE id = ? AND active = 1").get(Number(b.staff_id)) as Staff | null, l = lineOf(String(b.extension ?? ""));
+  if (!s || !l) return fail(400, "Choose both people");
+  if (simBehind(l)) return fail(400, `${l.name} has our app. Choose someone who only uses the Vonage app`);
+  try { await startCompanyFirst(s, l); return json(companyFirstState()); } catch (e) { return fail(400, String(e instanceof Error ? e.message : e).slice(0, 400)); }
+});
 route("GET", "/api/vonage/reports-test", ADMIN, async (_r, _p, u) => {
   const r = await vonage.reportsTest();
   addLog("info", `Reports API test: ${r.map((x) => `${x.variant} → ${x.status}`).join("; ")}`, null, u!.username);
@@ -748,6 +757,14 @@ route("POST", "/api/app/call", ANY, async (req, _p, u) => {
   try {
     if (!u!.vonage_number && u!.role === "staff") return fail(403, "You don't have a company number yet");
     const mate = b.staff_id ? colleagueNumber(Number(b.staff_id)) : null, to = mate?.number ?? String(b.customer ?? "");
+    // One of our own company numbers: never let that person see the caller's own SIM number if it can be avoided.
+    const line = config.outbound.callMode === "dialin" ? companyLine(to) : null;
+    if (line) {
+      if (line.extension === u!.extension) return fail(400, "That is your own company number");
+      const sim = simBehind(line);
+      if (sim) return json(requestDialin(u!, sim.mobile!, sim.name)); // over the normal phone network: they see the company number
+      if (companyFirstOn() && u!.mobile && u!.extension) { await startCompanyFirst(u!, line); return json({ mode: "callback", name: line.name }); }
+    }
     if (config.outbound.callMode === "dialin") return json(requestDialin(u!, to, mate?.name));
     const c = await placeCallback(u!, to, "callback");
     return json(mate ? { callId: c.callId, name: mate.name } : c);

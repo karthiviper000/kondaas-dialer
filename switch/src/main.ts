@@ -16,7 +16,7 @@ if (process.argv.includes("--unlock-numbers")) {
 }
 if (keyIsNew) console.log(`\nStaff mobile numbers are now stored encrypted. The key is in ${keyFile}\nKeep a copy of that file somewhere safe, away from the database.\n`);
 
-console.log(`Dialer switch v5.2 (the app shows who is calling)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
+console.log(`Dialer switch v5.3 (colleagues see company numbers)\nTap-to-call: ${config.outbound.allowInternetCallback ? "ON" : "OFF (set ALLOW_INTERNET_CALLBACK=true)"}\nSettings: ${envFile ?? "no .env found"}\nData: ${config.dataDir}`);
 
 // The admin account always uses ADMIN_USERNAME / ADMIN_PASSWORD from .env (change them there and restart).
 const adminName = config.adminUsername.toLowerCase();

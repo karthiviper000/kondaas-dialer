@@ -460,8 +460,8 @@ const newest = (u: Staff, since: number) => {
 export type Incoming = { id: number; callId: string; line: string; number: string | null; name: string | null; colleague: boolean; at: string };
 const incoming = new Map<number, Incoming>();
 const RING_MS = 90_000;
-export function setIncoming(staffId: number, callId: string, line: string, caller: string | null) {
-  const digits = String(caller ?? "").replace(/\D/g, ""), mate = digits.length >= 10 ? privateNames().get(last10(digits)) : undefined; // a colleague's own number stays private
+export function setIncoming(staffId: number, callId: string, line: string, caller: string | null, name?: string) {
+  const digits = String(caller ?? "").replace(/\D/g, ""), mate = name ? name : digits.length >= 10 ? privateNames().get(last10(digits)) : undefined; // a colleague's own number stays private
   const c = !mate && caller ? (db.query("SELECT name FROM customers WHERE phone = ? AND name IS NOT NULL AND name != ''").get(toE164(caller) ?? caller) as { name: string } | null) : null;
   clearIncoming(callId, staffId);
   counter = Math.max(counter + 1, Date.now());

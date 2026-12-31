@@ -1,5 +1,5 @@
 KONDAAS DIALER: MOVE THE CALL SWITCH TO A SERVER
-Switch v5.2, phone app v4.2
+Switch v5.3, phone app v4.2
 
 ALREADY RUNNING ON THE SERVER? To update it, unzip this there and double-click 2-RUN-ON-SERVER.bat.
 Settings, data, port and web address stay. Skip steps 1 and 2 below.
