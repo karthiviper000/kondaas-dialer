@@ -11,6 +11,8 @@
     <!-- Recognise incoming company calls and show the customer's name. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <!-- The customer's number on top of the ringing screen. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Chat: messages at once with the app closed, and voice messages. -->

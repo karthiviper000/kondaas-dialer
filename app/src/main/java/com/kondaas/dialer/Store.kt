@@ -74,6 +74,9 @@ class Store(context: Context) {
     var instant: Boolean
         get() = p.getBoolean("instant", true)
         set(v) = p.edit().putBoolean("instant", v).apply()
+    var askedCard: Boolean
+        get() = p.getBoolean("askedCard", false)
+        set(v) = p.edit().putBoolean("askedCard", v).apply()
     var askedBattery: Boolean
         get() = p.getBoolean("askedBattery", false)
         set(v) = p.edit().putBoolean("askedBattery", v).apply()
@@ -130,6 +133,11 @@ class Store(context: Context) {
         val pend = pendingLog
         pend.put(entry)
         pendingLog = pend
+        addRecent(entry)
+    }
+
+    /** Only in this phone's list; the switch has the call already. */
+    fun addRecent(entry: JSONObject) {
         val r = JSONArray().put(entry)
         val old = recent
         for (i in 0 until minOf(old.length(), 49)) r.put(old.get(i))

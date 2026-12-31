@@ -118,11 +118,21 @@ class MainActivity : SizedActivity() {
                 Api(store).flushLog()
                 val people = try { Api(store).people() } catch (_: Exception) { null }
                 if (people != null) store.people = people
-                runOnUiThread { refreshHeader(); refreshLists(); numberCheck(); askMobile() }
+                runOnUiThread { refreshHeader(); refreshLists(); numberCheck(); askMobile(); askCard() }
             } catch (e: ApiException) {
                 if (e.status == 401) runOnUiThread { signOut() }
             } catch (_: Exception) { /* switch not reachable right now; cached data stays */ }
         }
+    }
+
+    /** Once: may the app show the customer's number on top of the ringing screen? */
+    private fun askCard(force: Boolean = false) {
+        if (!force && (asking || isFinishing || !store.hasNumber || store.askedCard)) return
+        if (CallCard.allowed(this)) { if (force) toast("Already on. The customer's number shows when a company call rings."); return }
+        store.askedCard = true; asking = true
+        AlertDialog.Builder(this).setTitle("See which customer is calling?").setMessage("On company calls your phone can only show the company number. This app can show the customer's number and name on top of the ringing screen.\n\nOn the next page, find Kondaas Dialer and turn it on.")
+            .setPositiveButton("Continue") { _, _ -> try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) { openAppSettings(this) } }
+            .setNegativeButton("Not now", null).setOnDismissListener { asking = false }.show()
     }
 
     /** First time only: which SIM is in this phone? The switch needs it to recognise this phone's calls. */
@@ -1040,7 +1050,7 @@ class MainActivity : SizedActivity() {
     }
 
     private fun settingsMenu() {
-        val items = arrayOf("Theme", "Refresh", "Call test", "Connection check", "App network settings", "Sign out", if (store.instant) "Turn off instant messages" else "Turn on instant messages", "Your status", "Text and button size")
+        val items = arrayOf("Theme", "Refresh", "Call test", "Connection check", "App network settings", "Sign out", if (store.instant) "Turn off instant messages" else "Turn on instant messages", "Your status", "Text and button size", "Show the customer on incoming calls")
         AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, which ->
             when (which) {
                 0 -> pickTheme()
@@ -1050,6 +1060,7 @@ class MainActivity : SizedActivity() {
                 6 -> { store.instant = !store.instant; if (store.instant) ChatHub.startService(this) else stopService(Intent(this, ChatService::class.java)); toast(if (store.instant) "Messages arrive at once" else "Messages may arrive 15 minutes late while the app is closed") }
                 7 -> editAbout()
                 8 -> pickSize()
+                9 -> askCard(force = true)
                 4 -> openAppSettings(this)
                 5 -> AlertDialog.Builder(this).setMessage(R.string.sign_out_confirm)
                     .setPositiveButton("Sign out") { _, _ -> signOut() }.setNegativeButton("Cancel", null).show()
