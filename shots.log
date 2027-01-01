@@ -1,0 +1,66 @@
+++ pwd -W
++ R=D:/a/kondaas-dialer/kondaas-dialer
++ mkdir -p out run
++ cd run
++ cat
++ M=88
++ bun D:/a/kondaas-dialer/kondaas-dialer/desk/ci/mock.ts
++ S=89
++ bun D:/a/kondaas-dialer/kondaas-dialer/switch/src/main.ts
++ P=90
++ dotnet D:/a/kondaas-dialer/kondaas-dialer/desk/Test/bin/Release/net10.0/Test.dll serve
++ pip install -q pywinauto pillow requests
++ tail -1
++ sleep 4
++ python D:/a/kondaas-dialer/kondaas-dialer/desk/ci/shots.py D:/a/kondaas-dialer/kondaas-dialer
+{'id': 2}
+ok   the app opens
+ok   signed in and ready
+ok   says how to answer: Shows who is calling. Answer in the Vonage app or on your mobile.
+ok   pop-up with the real number
+note: The Vonage app isn't open on this PC
+ok   sent to extension 415
+ok   pop-up closes
+ok   sent to my mobile
+ok   caller gives up: closes
+ok   answered elsewhere is said
+{'server': {'server': '127.0.0.1', 'port': 15090, 'transport': 'udp', 'proxy': '', 'domain': ''}, 'lines': [{'extension': '464', 'username': '464', 'updated_at': '2027-01-01T10:44:54.352Z', 'name': 'YAZHINI TNTELESALES'}], 'saved': 1, 'skipped': []}
+ok   headset line connects by itself
+ok   rings with Answer
+ok   answered on the line
+ok   talking
+clock 0:02 note No speaker or headphone found. You can't hear the caller.
+ok   muted
+ok   on hold
+ok   hang up closes it
+ok   the caller side ended
+caller got samples: 87040
+test note: No microphone found. Plug in the headset and try again.
+ok   second start hands over to the first
+ok   still running
+ok   no errors written
+
+ALL APP CHECKS PASSED
++ echo 'result 0'
+result 0
++ kill 88 89 90
++ for f in switch sip mock
++ echo '== switch'
+== switch
++ tail -n 6 switch.txt
+Android app server address:  http://10.1.0.42:18085
+Android app server address:  http://172.31.192.1:18085
+
+[10:44:23 AM] INFO Switch started (LIVE: will redirect calls), polling every 500 ms
+[10:44:47 AM] SWITCH Yazhini sent a call from +••••••••3963 to REEGAN ASM TN (ext 415) (direct+callerid)
+[10:44:48 AM] SWITCH Yazhini sent a call from +••••••••3210 to their mobile (direct+callerid)
++ for f in switch sip mock
++ echo '== sip'
+== sip
++ tail -n 6 sip.txt
+call 916379653963: answered
+call 916379653963: over, 87040 samples heard
++ for f in switch sip mock
++ echo '== mock'
+== mock
++ tail -n 6 mock.txt

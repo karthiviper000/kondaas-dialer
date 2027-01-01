@@ -1,0 +1,31 @@
+--- udp
+ok   a wrong password is reported
+ok   registers
+ok   still connected after a keep-alive
+ok   rings and shows the caller (916379653963)
+ok   answers
+ok   I hear the caller's 440 Hz tone (1.00 of the sound)
+ok   the caller hears my 1000 Hz tone (1.00 of the sound), G722
+ok   mute: the caller hears nothing (level 1)
+ok   hold
+ok   back from hold (1.00)
+ok   hanging up here ends it there
+ok   decline
+ok   the caller gives up: ringing stops
+ok   the caller hangs up: call ends here
+--- tcp
+ok   a wrong password is reported
+ok   registers
+ok   still connected after a keep-alive
+ok   rings and shows the caller (916379653963)
+ok   answers
+ok   I hear the caller's 440 Hz tone (1.00 of the sound)
+ok   the caller hears my 1000 Hz tone (1.00 of the sound), G722
+ok   mute: the caller hears nothing (level 1)
+ok   hold
+ok   back from hold (1.00)
+ok   hanging up here ends it there
+ok   decline
+ok   the caller gives up: ringing stops
+ok   the caller hangs up: call ends here
+ALL SIP CHECKS PASSED

@@ -1,0 +1,6 @@
+  Determining projects to restore...
+  Restored D:\a\kondaas-dialer\kondaas-dialer\desk\Core\Core.csproj (in 5.19 sec).
+  Restored D:\a\kondaas-dialer\kondaas-dialer\desk\App\App.csproj (in 5.19 sec).
+  Core -> D:\a\kondaas-dialer\kondaas-dialer\desk\Core\bin\Release\net10.0\Kondaas.Desk.Core.dll
+  App -> D:\a\kondaas-dialer\kondaas-dialer\desk\App\bin\Release\net10.0-windows\win-x64\KondaasDesk.dll
+  App -> D:\a\kondaas-dialer\kondaas-dialer\pub\

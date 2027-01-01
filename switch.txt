@@ -1,0 +1,18 @@
+
+Staff mobile numbers are now stored encrypted. The key is in D:\a\kondaas-dialer\kondaas-dialer\run\number-key.txt
+Keep a copy of that file somewhere safe, away from the database.
+
+Dialer switch v5.4 (office PC app)
+Tap-to-call: ON
+Settings: D:\a\kondaas-dialer\kondaas-dialer\run\.env
+Data: D:\a\kondaas-dialer\kondaas-dialer\run\switch-data
+[10:44:23 AM] INFO Created admin account "admin"
+Admin sign-in: username "admin", password as set in ADMIN_PASSWORD (9 characters)
+
+Dashboard:  http://localhost:18085
+Android app server address:  http://10.1.0.42:18085
+Android app server address:  http://172.31.192.1:18085
+
+[10:44:23 AM] INFO Switch started (LIVE: will redirect calls), polling every 500 ms
+[10:44:47 AM] SWITCH Yazhini sent a call from +••••••••3963 to REEGAN ASM TN (ext 415) (direct+callerid)
+[10:44:48 AM] SWITCH Yazhini sent a call from +••••••••3210 to their mobile (direct+callerid)
