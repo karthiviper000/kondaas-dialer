@@ -993,7 +993,7 @@ const VIEWS = {
     const RING = [10, 15, 20, 25, 30, 45, 60];
     const on = d.rules.filter((r) => r.enabled).length;
     v.innerHTML = `
-      <div class="card"><div class="row" style="align-items:center;margin:0"><h2 class="grow" style="margin:0">Who answers each number</h2>${admin ? `<button class="btn" id="vfirst">Calls to Vonage-only users</button> <button class="btn" id="addMany">+ Add people without a number</button> <button class="btn primary" id="addStaff">+ Add staff</button>` : ""}</div>
+      <div class="card"><div class="row" style="align-items:center;margin:0"><h2 class="grow" style="margin:0">Who answers each number</h2>${admin ? `<button class="btn" id="pcapp">PC app</button> <button class="btn" id="vfirst">Calls to Vonage-only users</button> <button class="btn" id="addMany">+ Add people without a number</button> <button class="btn primary" id="addStaff">+ Add staff</button>` : ""}</div>
         <p class="muted" style="margin:6px 0 0">One card per company number: who answers it, on which phone, and how calls reach them. Adding a person with an extension makes their card by itself (Off). Switch a card <b>On</b> to send that number's customer calls to the people's own phones; <b>Off</b> keeps normal Vonage routing. ${on} of ${d.rules.length} on.</p></div>
       <div class="card" id="fwcard"><h2>Forwarding</h2><div id="fwbody"></div></div>
       <div class="rgrid">${d.rules.map((r, i) => {
@@ -1036,6 +1036,7 @@ const VIEWS = {
     v.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => staffForm(byId.get(Number(b.dataset.ed)))));
     forwardingCard($("#fwbody", v), fw, () => VIEWS.rules(v));
     const addStaff = $("#addStaff", v); if (addStaff) addStaff.onclick = () => staffForm(null);
+    const pc = $("#pcapp", v); if (pc) pc.onclick = () => pcApp().catch((e) => toast(e.message, true));
     const vf = $("#vfirst", v); if (vf) vf.onclick = () => vonageOnly().catch((e) => toast(e.message, true));
     const many = $("#addMany", v); if (many) many.onclick = manyForm;
     v.querySelectorAll("[data-lg]").forEach((b) => (b.onclick = () => appLogin({ staff_id: Number(b.dataset.lg) }, !!online.get(Number(b.dataset.lg))?.last_seen)));
@@ -1493,6 +1494,19 @@ function teamsForm(pp, done) {
     } catch (err) { $("#fe").textContent = err.message; }
   };
   if (!$("#dlg").open) $("#dlg").showModal();
+}
+/** SIP details for answering with a headset in the PC app (Kondaas Desk). */
+async function pcApp() {
+  const st = await api("/api/desk"), v = st.server || {};
+  dialog(`<h2>PC app: Kondaas Desk</h2><p class="muted" style="max-width:60ch">Staff sign in with their App login. Calls pop up on the PC without any settings here. To <b>answer with a headset</b>, enter the SIP details that Airtel gives for each extension.</p>
+    <div class="row"><label style="flex:2">SIP server<input id="s1" value="${esc(v.server || "")}" placeholder="From Airtel"></label><label>Port<input id="s2" inputmode="numeric" style="width:90px" value="${v.port || ""}" placeholder="5060"></label><label>Connection<select id="s3">${["udp", "tcp", "tls"].map((x) => `<option ${v.transport === x ? "selected" : ""}>${x}</option>`).join("")}</select></label></div>
+    <div class="row"><label style="flex:1">Outbound proxy, if given<input id="s4" value="${esc(v.proxy || "")}"></label><label style="flex:1">SIP domain, if different<input id="s5" value="${esc(v.domain || "")}"></label></div>
+    <div class="row"><label style="flex:1">Add or change extensions, one on each line: extension, username, password<textarea id="s6" rows="4" autocomplete="off" spellcheck="false" placeholder="464, username, password"></textarea></label></div>
+    ${st.lines.length ? `<details><summary>${st.lines.length} extension${st.lines.length === 1 ? " has" : "s have"} details. Passwords are never shown.</summary><div class="logins">${st.lines.map((l) => `<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-rmsip="${esc(l.extension)}"> Remove ${esc(l.extension)} ${esc(l.name || "")}</label>`).join("")}</div></details>` : ""}`, "Save", async () => {
+    const r = await api("/api/desk", { method: "PUT", body: { server: $("#s1").value, port: $("#s2").value, transport: $("#s3").value, proxy: $("#s4").value, domain: $("#s5").value, lines: $("#s6").value, remove: [...$("#dlgForm").querySelectorAll("[data-rmsip]:checked")].map((x) => x.dataset.rmsip) } });
+    if (r.skipped.length) { $("#s6").value = ""; throw new Error(`Saved ${r.saved}. Not saved: ${r.skipped.join("; ")}`); }
+    toast("Saved. PCs pick it up within a minute or at the next sign-in");
+  });
 }
 /** Try, and then switch on, the way of calling Vonage-only users that hides the caller's own number. */
 async function vonageOnly() {

@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><RootNamespace>Kondaas.Desk</RootNamespace><AssemblyName>Kondaas.Desk.Core</AssemblyName></PropertyGroup>
+  <ItemGroup><PackageReference Include="SIPSorcery" Version="6.2.4" /></ItemGroup>
+</Project>

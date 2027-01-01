@@ -4,9 +4,10 @@ import { createSession, dropSession, hashPassword, publicStaff, sessionUser, ver
 import { LoginError, makeLogin, newPassword as newPassword12, noteFail, registerMobile, tooMany } from "./appcode";
 import { addPeople, addStory, allChats, answerInvite, ChatError, colleagueNumber, colleagues, download, gotMedia, groupInfo, incomingFor, invite, invites, leaveGroup, listChats, listStories, makeGroup, messageInfo, openDm, privateNames, react, readChat, removeMessage, removeStory, renameGroup, renameTeamChat, seeStory, send, setAbout, setThumb, teamList, upload, wait } from "./chat";
 import { companyFirstOn, companyFirstState, companyLine, lineOf, setCompanyFirst, simBehind, startCompanyFirst } from "./companyfirst";
+import { deskCall, DeskError, deskPeople, deskSetup, deskWait, logMove, setSip, sipState } from "./desk";
 import { config, envFile, sharepointEnabled, zohoEnabled } from "./config";
 import { addLog, db, nowIso, type Rule, type Staff } from "./db";
-import { addPendingCall, engineState } from "./engine";
+import { addPendingCall, engineState, handOver } from "./engine";
 import { ensureRuleForStaff, ruleMembers, setMembers } from "./routing";
 import { dayOverview, notePresence, overview } from "./overview";
 import { forwardingView, removeNoAnswer, setNoAnswer, startForward, stopForward } from "./forwarding";
@@ -673,7 +674,7 @@ route("GET", "/api/app/recordings/:id/audio", ANY, async (_req, p, u) => {
 // ---------- chat, for the app and for the dashboard (leads and admins) ----------
 const chatty = (f: (req: Request, p: Record<string, string>, u: User) => unknown): Handler => async (req, p, u) => {
   try { const r = await f(req, p, u!); return r instanceof Response ? r : json(r); }
-  catch (e) { if (e instanceof ChatError) return fail(e.status, e.message); throw e; }
+  catch (e) { if (e instanceof ChatError || e instanceof DeskError) return fail(e.status, e.message); throw e; }
 };
 const qn = (req: Request, k: string) => Math.max(0, Math.floor(Number(new URL(req.url).searchParams.get(k)) || 0));
 route("GET", "/api/app/people", ANY, chatty((_r, _p, u) => ({ people: colleagues(u) })));
@@ -708,6 +709,23 @@ route("GET", "/api/chats/:id", ADMIN, chatty((req, p, u) => {
   return r;
 }));
 route("POST", "/api/people/add", ADMIN, chatty(async (req, _p, u) => addPeople(await body(req), u.username)));
+
+// ---------- the office PC app ----------
+route("GET", "/api/app/desk/setup", ANY, chatty((_r, _p, u) => ({ ...deskSetup(u), people: deskPeople(u) })));
+route("GET", "/api/app/desk/wait", ANY, chatty((req, _p, u) => deskWait(u, qn(req, "rev"), Math.min(50, qn(req, "seconds")) * 1000)));
+route("POST", "/api/app/desk/call/:id/move", ANY, chatty(async (req, p, u) => {
+  const b = await body(req), c = deskCall(u, p.id!), caller = { number: c.colleague ? null : c.number, name: c.colleague ? c.name ?? undefined : undefined };
+  const person = b.extension ? deskPeople(u).find((x) => x.extension === String(b.extension)) : null;
+  if (b.extension && !person) throw new DeskError(400, "Choose a colleague from the list");
+  if (!b.extension && !u.mobile) throw new DeskError(400, "Your mobile number isn't registered. Ask IT");
+  try {
+    const how = await handOver(c.id, c.line, person ? { type: "extension", destination: person.extension, name: person.name } : { type: "pstn", destination: u.mobile!, name: u.name, staff: u }, caller);
+    logMove(u, c, person ? `${person.name} (ext ${person.extension})` : "their mobile", how);
+    return { ok: true };
+  } catch (e) { addLog("error", `PC app: moving a call failed: ${e}`, { callId: c.id }, u.username); throw new DeskError(502, "Vonage didn't move the call. Try once more, or answer it here"); }
+}));
+route("GET", "/api/desk", ADMIN, () => json(sipState()));
+route("PUT", "/api/desk", ADMIN, chatty(async (req, _p, u) => setSip(await body(req), u.username)));
 
 // ---------- Android app ----------
 // ---------- shared contacts: saved from any phone, seen by everyone ----------

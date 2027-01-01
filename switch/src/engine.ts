@@ -9,6 +9,7 @@ import { mobileProven } from "./appcode";
 import { clearIncoming, setIncoming } from "./chat";
 import { companyFirstBusy, companyFirstEnd, companyFirstTick } from "./companyfirst";
 import { config } from "./config";
+import { deskUpdate } from "./desk";
 import { addLog, db, nowIso, type Rule, type Staff } from "./db";
 import { last10, mask, sameNumber, toE164 } from "./phone";
 import { activeForward, coverFor, forwardingTick, noAnswerRule, staffTarget, targetFrom, type Target } from "./forwarding";
@@ -259,7 +260,8 @@ async function ring(t: Tracked, x: Target, reason: string) {
 }
 
 function finalize(t: Tracked) {
-  const row = db.query("SELECT started_at, answered_at FROM calls WHERE id = ?").get(t.dbId) as { started_at: string; answered_at: string | null };
+  const row = db.query("SELECT started_at, answered_at FROM calls WHERE id = ?").get(t.dbId) as { started_at: string; answered_at: string | null } | null;
+  if (!row) { tracked.delete(t.callId); return; } // its record is gone; nothing to finish
   const end = new Date();
   const duration = row.answered_at ? Math.round((end.getTime() - new Date(row.answered_at).getTime()) / 1000) : 0;
   db.query("UPDATE calls SET ended_at = ?, duration_s = ?, result = ? WHERE id = ?").run(
@@ -275,6 +277,20 @@ function finalize(t: Tracked) {
   }
   addLog("info", `Call from ${mask(t.customer)} ended: ${t.answered ? `answered, ${duration}s` : "missed"}`, { callId: t.callId });
   tracked.delete(t.callId);
+}
+
+/** Calls somebody moved by hand from the PC app: the switch's own rules leave them alone from then on. */
+const handed = new Map<string, { type: "pstn" | "extension"; destination: string }>();
+export async function handOver(callId: string, line: string, to: { type: "pstn" | "extension"; destination: string; name: string; staff?: Staff }, caller: { number: string | null; name?: string }): Promise<string> {
+  const t = tracked.get(callId), before = t && { done: t.done, target: t.target, current: t.current };
+  if (t) { t.done = true; t.deskUntil = undefined; }
+  if (to.staff && to.type === "pstn") setIncoming(to.staff.id, callId, line, caller.number, caller.name);
+  try {
+    const how = await vonage.redirect(callId, { type: to.type, destination: to.destination }, line);
+    handed.set(callId, { type: to.type, destination: to.destination });
+    if (t) { t.target = { key: to.staff ? `s:${to.staff.id}` : `e:${to.destination}`, type: to.type, destination: to.destination, name: to.name, staff: to.staff ?? null }; t.current = to.staff?.id ?? null; t.redirectedAt = Date.now(); }
+    return how;
+  } catch (e) { clearIncoming(callId); if (t && before) Object.assign(t, before); throw e; }
 }
 
 export async function pollOnce() {
@@ -298,6 +314,7 @@ export async function pollOnce() {
     seen.add(c.call_id);
     const status = String(c.status ?? "").toLowerCase();
     const t = tracked.get(c.call_id);
+    if (!t && handed.has(c.call_id)) continue;
     if (!t && (await companyFirstTick(c))) continue;
 
     // A staff phone calling in right after a tap in the app: move it to the customer. Staff-initiated,
@@ -402,6 +419,8 @@ export async function pollOnce() {
   }
 
   await companyFirstEnd(seen);
+  for (const id of handed.keys()) if (!seen.has(id)) { handed.delete(id); clearIncoming(id); }
+  deskUpdate(calls, (id) => { const x = handed.get(id) ?? tracked.get(id)?.target; return x ? { type: x.type, destination: x.destination } : null; });
   for (const t of [...tracked.values()]) {
     if (!seen.has(t.callId)) {
       clearIncoming(t.callId);

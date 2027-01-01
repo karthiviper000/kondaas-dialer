@@ -1,0 +1,30 @@
+name: Build Kondaas Desk
+on:
+  push:
+    branches: [desk-build]
+permissions: { contents: write }
+jobs:
+  desk:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: SIP test
+        run: mkdir -p out && (dotnet run --project desk/Test -c Release 2>&1 | tee out/sip.log | tail -60)
+        continue-on-error: true
+      - name: Build app
+        run: if [ -f desk/App/App.csproj ]; then dotnet publish desk/App -c Release -r win-x64 --self-contained -o pub 2>&1 | tee out/build.log | tail -40; cp pub/KondaasDesk.exe out/ || true; fi
+        continue-on-error: true
+      - name: Screens
+        run: if [ -f desk/shots.sh ] && [ -f pub/KondaasDesk.exe ]; then bash desk/shots.sh 2>&1 | tee out/shots.log; fi
+        timeout-minutes: 8
+        continue-on-error: true
+      - name: Publish
+        if: always()
+        run: |
+          cd out && echo "${{ job.status }} $GITHUB_SHA" > STATUS
+          git init -q && git checkout -q -b desk-output && git add -A && git -c user.name=ci -c user.email=ci@ci commit -qm out
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" desk-output
