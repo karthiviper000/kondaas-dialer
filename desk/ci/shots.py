@@ -17,7 +17,7 @@ def until(f, s=12):
     return None
 def api(t,m,p,b=None): r=requests.request(m,A+p,json=b,headers={'authorization':'Bearer '+t} if t else {}); return r.json()
 T=api('','POST','/api/login',{'username':'admin','password':'test12345'})['token']; api(T,'POST','/api/rollout/sync')
-print(api(T,'POST','/api/staff',{'name':'Yazhini','username':'yazhini','password':'pass12345','role':'staff','extension':'464','mobile':'9245805131','vonage_number':'918925871010'}))
+print(api(T,'POST','/api/staff',{'name':'Yazhini','username':'yazhini','password':'pass-12345-desk','role':'staff','extension':'464','mobile':'9245805131','vonage_number':'918925871010'}))
 live=lambda *c: requests.post(V+'/live',json=list(c)); moves=lambda: requests.get(V+'/moves').json()
 call=lambda i,f,s='ringing': {'call_id':i,'direction':'INBOUND','status':s,'from_number':f,'to_number':'918925871010','extension':'464','start_time':str(int(time.time()*1e6))}
 env=dict(os.environ,KONDAAS_DESK_SWITCH=A,KONDAAS_DESK_DATA=os.path.abspath('data')); exe=f'{R}/pub/KondaasDesk.exe'
@@ -28,7 +28,7 @@ def el(w,i): return w().child_window(auto_id=i)
 def text(w,i): return until(lambda: el(w,i).wrapper_object().window_text(),6)
 def click(w,i): el(w,i).wrapper_object().invoke()
 el(W,'user').wrapper_object().set_edit_text('yazhini'); el(W,'pass').wrapper_object().set_edit_text('wrong-one'); click(W,'login'); time.sleep(2); shot('wrong-password')
-el(W,'pass').wrapper_object().set_edit_text('pass12345'); click(W,'login')
+el(W,'pass').wrapper_object().set_edit_text('pass-12345-desk'); click(W,'login')
 check('signed in and ready', until(lambda: text(W,'status')=='Ready for calls')); check('says how to answer: '+str(text(W,'how')), 'Vonage' in (text(W,'how') or '')); shot('ready')
 # 1. before Airtel's details: the real number on the PC
 live(call('C1','916379653963')); check('pop-up with the real number', until(lambda: '63796 53963' in text(C,'who')+text(C,'number'))); shot('ring-no-headset')

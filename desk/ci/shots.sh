@@ -19,4 +19,4 @@ bun $R/switch/src/main.ts > switch.txt 2>&1 & S=$!
 dotnet $R/desk/Test/bin/Release/net10.0/Test.dll serve > sip.txt 2>&1 & P=$!
 pip install -q pywinauto pillow requests 2>&1 | tail -1
 sleep 4; python $R/desk/ci/shots.py "$R"; echo "result $?"
-kill $M $S $P; tail -5 switch.txt sip.txt mock.txt
+kill $M $S $P; for f in switch sip mock; do echo "== $f"; tail -n 6 $f.txt; done
