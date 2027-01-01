@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using NAudio.Wave;
 
 namespace Kondaas.Desk;
@@ -5,9 +6,13 @@ namespace Kondaas.Desk;
 /// <summary>This PC's microphones and speakers.</summary>
 public static class Devices
 {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 1)] private struct Caps { public ushort Mid, Pid; public uint Driver; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; public uint Formats; public ushort Channels, Reserved; public uint Support; }
+    [DllImport("winmm.dll")] private static extern int waveOutGetNumDevs();
+    [DllImport("winmm.dll", CharSet = CharSet.Unicode)] private static extern int waveOutGetDevCapsW(IntPtr id, out Caps c, int size);
+    public static int Outs => waveOutGetNumDevs(); private static string Name(int i) => waveOutGetDevCapsW(i, out var c, Marshal.SizeOf<Caps>()) == 0 ? c.Name : $"Speaker {i + 1}";
     public const string Default = "Windows default";
     public static List<string> Mics() { var l = new List<string> { Default }; for (var i = 0; i < WaveInEvent.DeviceCount; i++) l.Add(WaveInEvent.GetCapabilities(i).ProductName); return l; }
-    public static List<string> Speakers() { var l = new List<string> { Default }; for (var i = 0; i < WaveOut.DeviceCount; i++) l.Add(WaveOut.GetCapabilities(i).ProductName); return l; }
+    public static List<string> Speakers() { var l = new List<string> { Default }; for (var i = 0; i < Devices.Outs; i++) l.Add(Name(i)); return l; }
     public static int Find(List<string> all, string name) => Math.Max(0, all.IndexOf(name)) - 1;
 }
 /// <summary>The headset during a call. A missing or unplugged device never ends the call.</summary>
@@ -42,7 +47,7 @@ public sealed class Headset : IDisposable
             {
                 if (ear == null || play!.WaveFormat.SampleRate != rate || ear.PlaybackState != PlaybackState.Playing)
                 {
-                    ear?.Dispose(); if (WaveOut.DeviceCount == 0) throw new InvalidOperationException();
+                    ear?.Dispose(); if (Devices.Outs == 0) throw new InvalidOperationException();
                     play = new BufferedWaveProvider(new WaveFormat(rate, 16, 1)) { DiscardOnBufferOverflow = true, BufferDuration = TimeSpan.FromSeconds(2) }; Ahead(60);
                     ear = new WaveOutEvent { DeviceNumber = Devices.Find(Devices.Speakers(), Store.Settings.Speaker), DesiredLatency = 90, NumberOfBuffers = 3 }; ear.Init(play); ear.Play();
                 }
@@ -70,6 +75,6 @@ public static class Ringer
         }
     }
     private static WaveOutEvent? o;
-    public static void Start() { if (o != null || Store.Settings.Volume < .01) return; try { if (WaveOut.DeviceCount == 0) return; o = new WaveOutEvent { DeviceNumber = Devices.Find(Devices.Speakers(), Store.Settings.Ringer) }; o.Init(new Tune { Volume = (float)Store.Settings.Volume }); o.Play(); } catch { o = null; } }
+    public static void Start() { if (o != null || Store.Settings.Volume < .01) return; try { if (Devices.Outs == 0) return; o = new WaveOutEvent { DeviceNumber = Devices.Find(Devices.Speakers(), Store.Settings.Ringer) }; o.Init(new Tune { Volume = (float)Store.Settings.Volume }); o.Play(); } catch { o = null; } }
     public static void Stop() { try { o?.Dispose(); } catch { /* unplugged */ } o = null; }
 }
