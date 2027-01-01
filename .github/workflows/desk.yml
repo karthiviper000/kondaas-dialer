@@ -32,7 +32,7 @@ jobs:
         run: if [ -f desk/App/App.csproj ]; then dotnet publish desk/App -c Release -r win-x64 --self-contained -o pub 2>&1 | tee out/build.log | tail -40; cp pub/KondaasDesk.exe out/ || true; fi
         continue-on-error: true
       - name: Screens
-        run: if [ -f pub/KondaasDesk.exe ]; then bash desk/ci/shots.sh > out/shots.log 2>&1; cp run/*.txt out/ || true; fi
+        run: if [ -f pub/KondaasDesk.exe ]; then bash desk/ci/shots.sh > out/shots.log 2>&1; cp run/sip.txt run/switch.txt out/ || true; fi
         timeout-minutes: 8
         continue-on-error: true
       - name: Publish

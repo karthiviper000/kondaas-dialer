@@ -1,4 +1,4 @@
-<Window x:Class="Kondaas.Desk.CallWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Incoming call" Width="392" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False" ShowActivated="False" FontFamily="Segoe UI" FontSize="14">
+<Window x:Class="Kondaas.Desk.CallWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Incoming call" Width="392" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False" ShowActivated="False" Foreground="{StaticResource Ink}" FontFamily="Segoe UI" FontSize="14">
   <Border Background="#101A3D" CornerRadius="18" BorderBrush="#46599E" BorderThickness="1" Padding="20,18" Margin="6">
     <StackPanel>
       <DockPanel><TextBlock DockPanel.Dock="Right" x:Name="Clock" AutomationProperties.AutomationId="clock" Foreground="{StaticResource Accent}" FontSize="16" FontWeight="SemiBold"/>

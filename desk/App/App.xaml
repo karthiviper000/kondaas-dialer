@@ -2,7 +2,7 @@
   <Application.Resources>
     <SolidColorBrush x:Key="Bg" Color="#0B1228"/><SolidColorBrush x:Key="Card" Color="#15204A"/><SolidColorBrush x:Key="Card2" Color="#1E2C5E"/><SolidColorBrush x:Key="Edge" Color="#33437F"/>
     <SolidColorBrush x:Key="Ink" Color="#F2F5FF"/><SolidColorBrush x:Key="Soft" Color="#AEB9DA"/><SolidColorBrush x:Key="Accent" Color="#7EF0C8"/><SolidColorBrush x:Key="Bad" Color="#FF8296"/><SolidColorBrush x:Key="Warn" Color="#FFC978"/>
-    <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="Background" Value="{StaticResource Card2}"/><Setter Property="Padding" Value="14,9"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">

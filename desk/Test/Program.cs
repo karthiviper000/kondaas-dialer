@@ -55,6 +55,7 @@ foreach (var proto in new[] { "udp", "tcp" })
         var d = new SIPCallDescriptor("916379653963", null, to.ToString(), "sip:916379653963@127.0.0.1", null, null, null, null, SIPCallDirection.Out, null, null, null);
         var t = ua.Call(d, m); await Until(() => caller != null); return (ua, t, audio, ear);
     }
+    await Task.Delay(21500); Check("still connected after a keep-alive", phone.Registered && phone.Problem == "");
     var (ua1, call1, _, far) = await Ring(); Check($"rings and shows the caller ({caller})", caller == "916379653963" && phone.Ringing);
     var mine = new CallAudio { RemoveNoise = false }; var near = new Ear(mine); _ = new Mouth(mine, 1000);
     Check("answers", await phone.Answer(mine) && await call1 && phone.Talking);

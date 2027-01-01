@@ -29,7 +29,12 @@ public sealed class SipPhone : IDisposable
     public void Start(SipSettings s)
     {
         if (Settings == s && transport != null) return;
-        Stop(); Settings = s;
+        Stop();
+        try { Open(s); } catch (Exception e) { Stop(); Problem = e is System.Net.Sockets.SocketException ? "The SIP server's name isn't found" : e.Message; StateChanged?.Invoke(); }
+    }
+    private void Open(SipSettings s)
+    {
+        Settings = s;
         var proto = s.Transport switch { "tls" => SIPProtocolsEnum.tls, "tcp" => SIPProtocolsEnum.tcp, _ => SIPProtocolsEnum.udp };
         transport = new SIPTransport();
         transport.AddSIPChannel(proto switch { SIPProtocolsEnum.tls => new SIPTLSChannel(new IPEndPoint(IPAddress.Any, 0)), SIPProtocolsEnum.tcp => new SIPTCPChannel(IPAddress.Any, 0), _ => new SIPUDPChannel(IPAddress.Any, 0) });
@@ -48,7 +53,11 @@ public sealed class SipPhone : IDisposable
         registration.RegistrationTemporaryFailure += (_, r, e) => State(false, Why(r, e));
         registration.RegistrationRemoved += (_, _) => State(false, "Signed off");
         registration.Start();
+        // Standard SIP keep-alive (RFC 5626): office routers close an idle connection, and then no incoming call reaches the PC.
+        var line = transport; var to = proxy ?? Resolve($"{host}:{s.Port}", proto);
+        keepAlive = new Timer(async _ => { try { if (Registered) await line.SendRawAsync(line.GetSIPChannels()[0].ListeningSIPEndPoint, to, "\r\n\r\n"u8.ToArray()); } catch (Exception e) { State(false, e.Message); } }, null, 20000, 20000);
     }
+    private Timer? keepAlive;
     private static SIPEndPoint? Resolve(string hostPort, SIPProtocolsEnum proto)
     {
         var i = hostPort.LastIndexOf(':'); var host = hostPort[..i]; var port = int.Parse(hostPort[(i + 1)..]);
@@ -83,6 +92,7 @@ public sealed class SipPhone : IDisposable
     public void Stop()
     {
         if (transport == null) return;
+        keepAlive?.Dispose(); keepAlive = null;
         try { if (waiting != null || Talking) Hangup(); registration?.Stop(); } catch { /* going away */ }
         var t = transport; transport = null; registration = null; agent = null; Settings = null; Registered = false; Problem = "";
         Task.Delay(400).ContinueWith(_ => { try { t.Shutdown(); } catch { /* gone */ } });

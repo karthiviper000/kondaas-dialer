@@ -31,7 +31,7 @@ el(W,'user').wrapper_object().set_edit_text('yazhini'); el(W,'pass').wrapper_obj
 el(W,'pass').wrapper_object().set_edit_text('pass-12345-desk'); click(W,'login')
 check('signed in and ready', until(lambda: text(W,'status')=='Ready for calls')); check('says how to answer: '+str(text(W,'how')), 'Vonage' in (text(W,'how') or '')); shot('ready')
 # 1. before Airtel's details: the real number on the PC
-live(call('C1','916379653963')); check('pop-up with the real number', until(lambda: '63796 53963' in text(C,'who')+text(C,'number'))); shot('ring-no-headset')
+live(call('C1','916379653963')); check('pop-up with the real number', until(lambda: '63796 53963' in text(C,'who'))); shot('ring-no-headset')
 click(C,'answer'); time.sleep(1); print('note:', text(C,'note')); shot('vonage-not-open')
 click(C,'colleague'); time.sleep(.5); el(C,'search').wrapper_object().set_edit_text('reeg'); time.sleep(.4); shot('colleagues'); click(C,'send')
 check('sent to extension 415', until(lambda: [m for m in moves() if m['id']=='C1' and '415' in json.dumps(m['to'])])); check('pop-up closes', until(lambda: not C().exists()))
