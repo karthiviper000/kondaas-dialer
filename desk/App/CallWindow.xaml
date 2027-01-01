@@ -1,0 +1,18 @@
+<Window x:Class="Kondaas.Desk.CallWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Incoming call" Width="392" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False" ShowActivated="False" FontFamily="Segoe UI" FontSize="14">
+  <Border Background="#101A3D" CornerRadius="18" BorderBrush="#46599E" BorderThickness="1" Padding="20,18" Margin="6">
+    <StackPanel>
+      <DockPanel><TextBlock DockPanel.Dock="Right" x:Name="Clock" AutomationProperties.AutomationId="clock" Foreground="{StaticResource Accent}" FontSize="16" FontWeight="SemiBold"/>
+        <StackPanel Orientation="Horizontal"><Ellipse x:Name="Pulse" Width="12" Height="12" Fill="{StaticResource Accent}" Margin="0,2,9,0"/><TextBlock x:Name="State" AutomationProperties.AutomationId="state" Foreground="{StaticResource Soft}"/></StackPanel></DockPanel>
+      <TextBlock x:Name="Who" AutomationProperties.AutomationId="who" FontSize="25" FontWeight="SemiBold" Margin="0,8,0,0"/>
+      <TextBlock x:Name="Number" AutomationProperties.AutomationId="number" FontSize="17"/>
+      <TextBlock x:Name="Line" Foreground="{StaticResource Soft}" Margin="0,3,0,0"/>
+      <TextBlock x:Name="Note" AutomationProperties.AutomationId="note" Foreground="{StaticResource Warn}" Margin="0,8,0,0"/>
+      <UniformGrid x:Name="RingRow" Columns="2" Margin="-4,10,-4,0">
+        <Button x:Name="AnswerButton" AutomationProperties.AutomationId="answer" Style="{StaticResource Go}" FontSize="16" Margin="4" Click="Answer"/>
+        <Button x:Name="DeclineButton" AutomationProperties.AutomationId="decline" FontSize="16" Margin="4" Click="Decline"/></UniformGrid>
+      <UniformGrid x:Name="TalkRow" Columns="3" Margin="-4,10,-4,0"><Button x:Name="MuteButton" AutomationProperties.AutomationId="mute" Content="Mute" Margin="4" Click="Mute"/><Button x:Name="HoldButton" AutomationProperties.AutomationId="hold" Content="Hold" Margin="4" Click="Hold"/><Button AutomationProperties.AutomationId="hangup" Style="{StaticResource Stop}" Content="Hang up" Margin="4" Click="Hangup"/></UniformGrid>
+      <UniformGrid x:Name="MoveRow" Columns="2" Margin="-4,2,-4,0"><Button x:Name="MobileButton" AutomationProperties.AutomationId="mobile" Content="On my mobile" Margin="4" Click="ToMobile"/><Button x:Name="ColleagueButton" AutomationProperties.AutomationId="colleague" Content="Send to colleague" Margin="4" Click="ToggleColleagues"/></UniformGrid>
+      <StackPanel x:Name="Colleagues" Visibility="Collapsed" Margin="0,8,0,0"><TextBox x:Name="Search" AutomationProperties.AutomationId="search" TextChanged="Filter" ToolTip="Name or extension"/><ListBox x:Name="People" AutomationProperties.AutomationId="people" Height="190" Margin="0,6,0,0"/><Button x:Name="SendButton" AutomationProperties.AutomationId="send" Style="{StaticResource Go}" Content="Send the call" Margin="0,6,0,0" Click="Send"/></StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

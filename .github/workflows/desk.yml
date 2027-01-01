@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
+      - uses: oven-sh/setup-bun@v2
       - name: Noise remover
         run: mkdir -p out && cd desk/rnnoise && gcc -O3 -shared -static -DRNNOISE_BUILD -DDLL_EXPORT -Iinclude -o ../rnnoise.dll src/*.c -lm && ls -la ../rnnoise.dll
       - name: SIP test
@@ -31,7 +32,7 @@ jobs:
         run: if [ -f desk/App/App.csproj ]; then dotnet publish desk/App -c Release -r win-x64 --self-contained -o pub 2>&1 | tee out/build.log | tail -40; cp pub/KondaasDesk.exe out/ || true; fi
         continue-on-error: true
       - name: Screens
-        run: if [ -f desk/shots.sh ] && [ -f pub/KondaasDesk.exe ]; then bash desk/shots.sh 2>&1 | tee out/shots.log; fi
+        run: if [ -f pub/KondaasDesk.exe ]; then bash desk/ci/shots.sh > out/shots.log 2>&1; cp run/*.txt out/ || true; fi
         timeout-minutes: 8
         continue-on-error: true
       - name: Publish

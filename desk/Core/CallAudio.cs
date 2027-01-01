@@ -13,21 +13,26 @@ public sealed class NoiseRemover : IDisposable
     [DllImport("rnnoise")] private static extern unsafe float rnnoise_process_frame(IntPtr st, float* o, float* i);
     public const int Frame = 480; // 10 ms at 48 kHz
     private IntPtr st = rnnoise_create(IntPtr.Zero);
-    private float speech = 1500, gate = 1, gain = 1; private int quiet = 100;
+    /// <summary>How loud this person speaks into this headset; kept from call to call so the first word is right too.</summary>
+    public static float Speech { get; set; } = 600;
+    private readonly float[] low = Enumerable.Repeat(1e9f, 15).ToArray(); private float lowest = 1e9f; private int n;
+    private float gate = 1, gain = 1; private int quiet;
 
     public unsafe void Process(float[] x)
     {
         if (st == IntPtr.Zero) return;
-        float voice; fixed (float* p = x) voice = rnnoise_process_frame(st, p, p);
-        double e = 0; foreach (var v in x) e += v * v; var rms = (float)Math.Sqrt(e / Frame);
+        var before = Rms(x) + 1; float voice; fixed (float* p = x) voice = rnnoise_process_frame(st, p, p); var rms = Rms(x);
+        // A hum or a fan never pauses, a voice does: what stays level for 1.5 seconds is noise, whatever it sounds like.
+        lowest = Math.Min(lowest, before); var floor = Math.Min(lowest, low.Min()); if (++n % 10 == 0) { low[n / 10 % low.Length] = lowest; lowest = 1e9f; }
+        var talking = voice > .35f && before > floor * 2;
         // The person at this headset is the loudest voice. Learn that level fast, forget it slowly.
-        if (voice > .6f && rms > speech) speech += (rms - speech) * .2f; else if (voice > .8f && rms > speech * .2f) speech += (rms - speech) * .004f;
-        speech = Math.Clamp(speech, 250, 12000);
-        quiet = voice > .35f && rms > speech * .16f ? 0 : quiet + 1;
-        var want = quiet < 25 ? 1f : .12f;                       // stays open 250 ms, so word endings are kept
-        var level = Math.Clamp(3000f / speech, .6f, 4f); gain += (level - gain) * .01f;
+        if (talking && voice > .6f) Speech = Math.Clamp(Speech + (rms - Speech) * (rms > Speech ? .2f : .0015f), 60, 12000);
+        quiet = talking && rms > Speech * .16f ? 0 : quiet + 1;
+        var want = quiet < 30 ? 1f : .1f;                        // stays open 300 ms, so word endings are kept
+        gain += (Math.Clamp(3000f / Speech, .6f, 4f) - gain) * .01f;
         for (var i = 0; i < x.Length; i++) { gate += (want - gate) * (want > gate ? .01f : .0006f); x[i] = Soft(x[i] * gate * gain); }
     }
+    private static float Rms(float[] x) { double e = 0; foreach (var v in x) e += v * v; return (float)Math.Sqrt(e / x.Length); }
     private static float Soft(float v) { var a = Math.Abs(v); return a < 24000 ? v : Math.Sign(v) * (24000 + 8000 * (1 - 8000 / (a - 24000 + 8000))); }
     public void Dispose() { if (st != IntPtr.Zero) { rnnoise_destroy(st); st = IntPtr.Zero; } }
 }

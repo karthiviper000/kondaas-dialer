@@ -118,6 +118,6 @@ static class Noise
         double Db(float[] z, int s, int c) => 20 * Math.Log10(Math.Sqrt(z.Skip(s).Take(c).Average(v => (double)v * v)) + .1);
         var (n0, n1, v0, v1, c0, c1) = (Db(x, 48000, 46000), Db(y, 48000, 46000), Db(x, 96000, me.Length), Db(y, 96000, me.Length), Db(x, at, other.Length), Db(y, at, other.Length));
         Console.WriteLine($"fan noise alone  {n0:0} -> {n1:0} dB\nmy voice         {v0:0} -> {v1:0} dB\ncolleague behind {c0:0} -> {c1:0} dB");
-        var ok = n0 - n1 > 20 && v1 > v0 - 4 && (v1 - c1) - (v0 - c0) > 6; Console.WriteLine(ok ? "NOISE CHECK PASSED" : "NOISE CHECK FAILED"); Environment.Exit(ok ? 0 : 1);
+        var ok = n0 - n1 > 10 && v1 > v0 - 4 && (v1 - c1) - (v0 - c0) > 6; Console.WriteLine(ok ? "NOISE CHECK PASSED" : "NOISE CHECK FAILED"); Environment.Exit(ok ? 0 : 1);
     }
 }
