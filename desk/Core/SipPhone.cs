@@ -42,7 +42,7 @@ public sealed class SipPhone : IDisposable
         agent.ServerCallCancelled += (_, _) => Finish();
         agent.OnCallHungup += _ => Finish();
         var registrar = via == null ? $"{host}:{s.Port}" : host;
-        registration = new SIPRegistrationUserAgent(transport, proxy, new SIPURI(s.Username, host, param.TrimStart(';')), s.Auth, s.Password, null, registrar + param, new SIPURI(proto == SIPProtocolsEnum.tls ? SIPSchemesEnum.sips : SIPSchemesEnum.sip, IPAddress.Any, 0) { User = s.Username }, 120, null);
+        registration = new SIPRegistrationUserAgent(transport, proxy, new SIPURI(s.Username, host, param.TrimStart(';')), s.Auth, s.Password, null, registrar + param, new SIPURI(proto == SIPProtocolsEnum.tls ? SIPSchemesEnum.sips : SIPSchemesEnum.sip, IPAddress.Any, 0) { User = s.Username }, 120, null, exitOnUnequivocalFailure: false, registerFailureRetryInterval: 60);
         registration.RegistrationSuccessful += (_, _) => State(true, "");
         registration.RegistrationFailed += (_, r, e) => State(false, Why(r, e));
         registration.RegistrationTemporaryFailure += (_, r, e) => State(false, Why(r, e));
@@ -66,22 +66,19 @@ public sealed class SipPhone : IDisposable
     }
 
     /// <summary>Connects the caller to the headset. The sound devices are opened only now.</summary>
-    public async Task<bool> Answer(IAudioSource microphone, IAudioSink speaker)
+    public async Task<bool> Answer(CallAudio audio)
     {
         var w = waiting; if (w == null || agent == null) return false;
-        media = new VoIPMediaSession(new MediaEndPoints { AudioSource = microphone, AudioSink = speaker }) { AcceptRtpFromAny = true };
-        mic = microphone; muted = false; Held = false;
-        var ok = await agent.Answer(w, media); waiting = null;
-        if (!ok) Finish(); else StateChanged?.Invoke();
+        media = new VoIPMediaSession(new MediaEndPoints { AudioSource = audio, AudioSink = audio }) { AcceptRtpFromAny = true }; Held = false;
+        bool ok; try { ok = await agent.Answer(w, media); } catch { ok = false; }
+        waiting = null; if (!ok) Finish(); else StateChanged?.Invoke();
         return ok;
     }
-    private IAudioSource? mic; private bool muted;
-    public bool Muted { get => muted; set { muted = value; if (mic == null) return; if (value) mic.PauseAudio(); else mic.ResumeAudio(); } }
-    public async Task Hold(bool on) { if (!Talking || Held == on) return; Held = on; if (on) await agent!.PutOnHold(); else agent!.TakeOffHold(); StateChanged?.Invoke(); }
+    public void Hold(bool on) { if (!Talking || Held == on) return; Held = on; if (on) agent!.PutOnHold(); else agent!.TakeOffHold(); StateChanged?.Invoke(); }
     /// <summary>Stops the ringing here; the company's rules decide where the call goes next.</summary>
     public void Decline() { var w = waiting; waiting = null; w?.Reject(SIPResponseStatusCodesEnum.BusyHere, null, null); if (w != null) Ended?.Invoke(); }
     public void Hangup() { if (waiting != null) { Decline(); return; } agent?.Hangup(); Finish(); }
-    private void Finish() { var was = waiting != null || media != null; waiting = null; var m = media; media = null; mic = null; Held = false; try { m?.Close("end"); } catch { /* already closed */ } if (was) Ended?.Invoke(); }
+    private void Finish() { var was = waiting != null || media != null; waiting = null; var m = media; media = null; Held = false; try { m?.Close("end"); } catch { /* already closed */ } if (was) Ended?.Invoke(); }
 
     public void Stop()
     {

@@ -6,3 +6,6 @@ local.properties
 *.iml
 captures/
 .cxx/
+desk/rnnoise.dll
+bin/
+obj/

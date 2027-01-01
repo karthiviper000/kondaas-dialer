@@ -11,9 +11,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: 8.0.x }
+        with: { dotnet-version: 10.0.x }
+      - name: Noise remover
+        run: mkdir -p out && cd desk/rnnoise && gcc -O3 -shared -static -DRNNOISE_BUILD -DDLL_EXPORT -Iinclude -o ../rnnoise.dll src/*.c -lm && ls -la ../rnnoise.dll
       - name: SIP test
-        run: mkdir -p out && (dotnet run --project desk/Test -c Release 2>&1 | tee out/sip.log | tail -60)
+        run: (dotnet run --project desk/Test -c Release 2>&1 | tee out/sip.log | tail -60)
+        continue-on-error: true
+      - name: Noise test
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Speech; $d = "$pwd/wav"; mkdir $d | Out-Null
+          $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(48000, 16, 1)
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $v = $s.GetInstalledVoices().VoiceInfo.Name; "$v"
+          $s.SetOutputToWaveFile("$d/me.wav", $f); $s.Speak("Good morning, this is Kondaas Automation. I am calling about your solar power plant. The engineer can visit on Tuesday at ten."); 
+          $s.SelectVoice($v[-1]); $s.SetOutputToWaveFile("$d/other.wav", $f); $s.Speak("Yes sir, the payment has been received and the invoice is sent."); $s.Dispose()
+          dotnet run --project desk/Test -c Release --no-build -- noise $d 2>&1 | Tee-Object out/noise.log; Copy-Item $d/before.wav,$d/after.wav out/
         continue-on-error: true
       - name: Build app
         run: if [ -f desk/App/App.csproj ]; then dotnet publish desk/App -c Release -r win-x64 --self-contained -o pub 2>&1 | tee out/build.log | tail -40; cp pub/KondaasDesk.exe out/ || true; fi
